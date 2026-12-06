@@ -1,0 +1,18 @@
+{
+  "ParsingBook": {
+    "exitCode": 0,
+    "pinsPreserved": true,
+    "originalPilotPathsIdentical": true,
+    "sdkInputsStable": true,
+    "build": "generic arm64 iOS Simulator, Debug",
+    "appUISmoke": "not run"
+  },
+  "NiceBook-iOS": {
+    "exitCode": 0,
+    "pinsPreserved": true,
+    "originalPilotPathsIdentical": true,
+    "sdkInputsStable": true,
+    "build": "generic arm64 iOS Simulator, Debug",
+    "appUISmoke": "not run"
+  }
+}

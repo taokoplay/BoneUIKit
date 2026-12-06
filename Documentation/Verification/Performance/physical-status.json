@@ -1,0 +1,15 @@
+{
+  "model": "iPhone 13 Pro",
+  "os": "iOS 26.5",
+  "initiallyPaired": true,
+  "developerModeEnabled": true,
+  "matchingLocalDevelopmentProfile": true,
+  "diagnosticSignedInstalledLaunched": true,
+  "diagnosticDisposition": "Excluded. The original-tabs diagnostic failed its foreground-state check.",
+  "diagnosticProbeRemovalVerified": true,
+  "acceptancePreflight": { "passcodeRequired": true, "unlockedSinceBoot": true },
+  "acceptanceLaunches": 0,
+  "fullComparisonReleaseBuiltAndSignatureVerifiedLocally": true,
+  "physicalInstrumentsRecording": "Not attempted after the passcode check.",
+  "acceptanceStatus": "Blocked by device lock. The Release comparison used the reserved simulator."
+}

@@ -1,0 +1,72 @@
+name: BoneUIKitDemo
+options:
+  bundleIdPrefix: com.taokoplay
+  deploymentTarget:
+    iOS: '15.0'
+packages:
+  BoneUIKit:
+    path: ../..
+  BonePopoverKit:
+    url: https://github.com/taokoplay/BonePopoverKit.git
+    exactVersion: 0.6.1
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: '1,2'
+    SUPPORTS_MACCATALYST: NO
+targets:
+  BoneUIKitDemo:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: BoneUIKit
+      - package: BonePopoverKit
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: BoneUIKit
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Reader
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.taokoplay.BoneUIKitDemo
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+  BoneUIKitDemoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests, ../../Tests]
+    dependencies:
+      - target: BoneUIKitDemo
+      - package: BoneUIKit
+      - package: BonePopoverKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/BoneUIKitDemo.app/BoneUIKitDemo
+        BUNDLE_LOADER: $(TEST_HOST)
+  BoneUIKitDemoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: BoneUIKitDemo
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  BoneUIKitDemo:
+    build:
+      targets:
+        BoneUIKitDemo: all
+    test:
+      config: Debug
+      targets: [BoneUIKitDemoTests, BoneUIKitDemoUITests]

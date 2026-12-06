@@ -1,0 +1,28 @@
+{
+  "result": "Failed",
+  "passedTests": 242,
+  "failedTests": 5,
+  "skippedTests": 10,
+  "failures": [
+    {
+      "test": "testAlwaysVisibilityBypassesClassicWidthBudget()",
+      "detail": "XCTAssertEqual failed: (\"[\"ordinary\", \"required\"]\") is not equal to (\"[\"required\"]\")"
+    },
+    {
+      "test": "testClassicNarrowBarReservesBackAndMoreAndDispatchesEachMenuActionOnce()",
+      "detail": "XCTAssertEqual failed: (\"[\"done\", \"a\", \"b\"]\") is not equal to (\"[\"done\"]\")"
+    },
+    {
+      "test": "testMaterialSwitchesBetweenOneEffectAndSolidOrTransparentWithoutChangingDeviceSettings()",
+      "detail": "XCTAssertTrue failed"
+    },
+    {
+      "test": "testModuleSpacingIsExactBetweenCompatibilityModuleFrames()",
+      "detail": "XCTAssertEqualWithAccuracy failed: (\"24.5\") is not equal to (\"12.0\") +/- (\"0.1\")"
+    },
+    {
+      "test": "testSystemGlassGroupIsOneContinuousSurfaceAcrossItsWholeModule()",
+      "detail": "XCTUnwrap failed: expected non-nil value of type \"UIBarButtonItem\""
+    }
+  ]
+}

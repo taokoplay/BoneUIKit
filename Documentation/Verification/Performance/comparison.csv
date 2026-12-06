@@ -1,0 +1,30 @@
+scenario,metric,aggregation,original,extracted,delta_percent,pairs_over_gate,status
+tabs,update_p95_us,median,673.541,1055.542,56.71532987598376,5,flag
+tabs,process_peak_MiB,max,15.517753601074219,17.299026489257812,11.478935250397873,,flag
+tabs,sampled_peak_MiB,median,15.439628601074219,17.236526489257812,11.638219639937283,5,flag
+tabs,display_gaps,sum,6,8,33.333333333333336,2,proxy flag
+tabs,CA_hitches,sum,,,,,unavailable
+slide,update_p95_us,median,325.959,319.25,-2.0582343178129774,1,within gate
+slide,process_peak_MiB,max,13.064651489257812,12.720901489257812,-2.6311455784537583,,within gate
+slide,sampled_peak_MiB,median,12.970901489257812,12.689651489257812,-2.168314979748512,0,within gate
+slide,display_gaps,sum,19,5,-73.6842105263158,1,proxy
+slide,CA_hitches,sum,,,,,unavailable
+stepper,update_p95_us,median,361.875,135.625,-62.52158894645941,0,within gate
+stepper,process_peak_MiB,max,13.549003601074219,13.080276489257812,-3.4594950714991595,,within gate
+stepper,sampled_peak_MiB,median,13.517753601074219,12.955276489257812,-4.161025037264385,0,within gate
+stepper,display_gaps,sum,0,19,,4,proxy flag
+stepper,CA_hitches,sum,,,,,unavailable
+toggle,update_p95_us,median,918.125,1483.875,61.62014976174268,5,flag
+toggle,process_peak_MiB,max,12.924003601074219,13.455299377441406,4.11092253427589,,within gate
+toggle,sampled_peak_MiB,median,12.845878601074219,13.361549377441406,4.014289659596076,0,within gate
+toggle,display_gaps,sum,4,37,825.0,5,proxy flag
+toggle,CA_hitches,sum,,,,,unavailable
+zoom,present_p95_us,median,24208.0,41320.083,70.68771893588895,3,flag
+zoom,replace_p95_us,median,855.5,1665.375,94.66686148451198,2,flag
+zoom,zoomIn_p95_us,median,3797.75,5022.167,32.24058982292148,4,flag
+zoom,zoomOut_p95_us,median,475.5,484.542,1.9015772870662404,1,within gate
+zoom,dismiss_p95_us,median,3248.875,5984.125,84.19068138971183,3,flag
+zoom,process_peak_MiB,max,151.6116180419922,151.93981170654297,0.2164699966857954,,within gate
+zoom,sampled_peak_MiB,median,105.595947265625,106.15851593017578,0.5327559239898179,0,within gate
+zoom,display_gaps,sum,74,81,9.45945945945946,3,proxy
+zoom,CA_hitches,sum,,,,,unavailable

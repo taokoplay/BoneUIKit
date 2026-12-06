@@ -1,0 +1,14 @@
+{
+  "pins" : [
+    {
+      "identity" : "bonepopoverkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/taokoplay/BonePopoverKit.git",
+      "state" : {
+        "revision" : "b5e94d698a652d34771f796479d0d1b6b8d61b85",
+        "version" : "0.6.1"
+      }
+    }
+  ],
+  "version" : 2
+}

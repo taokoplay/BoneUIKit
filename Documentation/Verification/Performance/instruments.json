@@ -1,0 +1,9 @@
+{
+  "completedProfiledCases": 0,
+  "detail": "xctrace reported: Hitches is not supported on this platform",
+  "recordAttempted": true,
+  "status": "unavailable",
+  "target": "dedicated probe",
+  "template": "Animation Hitches",
+  "templateListed": true
+}

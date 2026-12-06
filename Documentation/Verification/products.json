@@ -1,0 +1,25 @@
+{
+  "BoneUIKit": [
+    "BoneShellKit",
+    "BoneSliderKit",
+    "BoneTableKit",
+    "BoneTabsKit",
+    "BoneUIKit",
+    "BoneZoomImageKit"
+  ],
+  "BoneShellKit": [
+    "BoneShellKit"
+  ],
+  "BoneTableKit": [
+    "BoneTableKit"
+  ],
+  "BoneTabsKit": [
+    "BoneTabsKit"
+  ],
+  "BoneSliderKit": [
+    "BoneSliderKit"
+  ],
+  "BoneZoomImageKit": [
+    "BoneZoomImageKit"
+  ]
+}
