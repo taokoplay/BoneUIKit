@@ -105,6 +105,74 @@ final class TabBarAccessoryTests: XCTestCase {
         XCTAssertNil(tabs.nativeTabAccessoryView)
     }
 
+    func testSystemSlotLeavesHostAccessoryInPlaceAndRestoresItAfterUse() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Requires the system accessory slot") }
+        let tabs = makeTabs()
+        let action = ShellTabBarAccessory(id: "add", icon: .systemSymbol("plus"), position: .trailing) { }
+        let original = UITabAccessory(contentView: UIView())
+        tabs.barPresentation = .system
+        tabs.bottomAccessory = original
+        tabs.tabBarStyle = ShellTabBarStyle()
+        XCTAssertTrue(tabs.bottomAccessory === original)
+        tabs.barPresentation = .classic
+        XCTAssertTrue(tabs.bottomAccessory === original)
+
+        tabs.barPresentation = .system
+        tabs.tabBarAccessories = [action]
+        let installed = try XCTUnwrap(tabs.bottomAccessory)
+        XCTAssertFalse(installed === original)
+        XCTAssertTrue(installed.contentView === tabs.nativeTabAccessoryView)
+        tabs.tabBarStyle = ShellTabBarStyle()
+        XCTAssertTrue(tabs.bottomAccessory === installed)
+        tabs.barPresentation = .classic
+        XCTAssertTrue(tabs.bottomAccessory === original)
+        tabs.barPresentation = .system
+        XCTAssertTrue(tabs.bottomAccessory?.contentView === tabs.nativeTabAccessoryView)
+        XCTAssertNotNil(tabs.nativeTabAccessoryView)
+        tabs.tabBarAccessories = []
+        tabs.refreshBarPresentation()
+        XCTAssertTrue(tabs.bottomAccessory === original)
+        XCTAssertNil(tabs.nativeTabAccessoryView)
+    }
+
+    func testSystemSlotKeepsHostReplacementOrClearAcrossRefreshAndRemoval() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Requires the system accessory slot") }
+        let tabs = makeTabs()
+        tabs.barPresentation = .system
+        let action = ShellTabBarAccessory(id: "add", icon: .systemSymbol("plus"), position: .trailing) { }
+        let replacements: [(UITabAccessory) -> UITabAccessory?] = [
+            { _ in UITabAccessory(contentView: UIView()) },
+            { UITabAccessory(contentView: $0.contentView) },
+            { _ in nil }
+        ]
+        for replace in replacements {
+            for refreshFirst in [false, true] {
+                tabs.bottomAccessory = UITabAccessory(contentView: UIView())
+                tabs.tabBarAccessories = [action]
+                let installed = try XCTUnwrap(tabs.bottomAccessory)
+                XCTAssertTrue(installed.contentView === tabs.nativeTabAccessoryView)
+                let replacement = replace(installed)
+                tabs.bottomAccessory = replacement
+                if refreshFirst {
+                    tabs.tabBarStyle = ShellTabBarStyle()
+                    tabs.refreshBarPresentation()
+                    XCTAssertTrue(tabs.bottomAccessory === replacement)
+                    XCTAssertNil(tabs.nativeTabAccessoryView)
+                    tabs.barPresentation = .classic
+                    tabs.barPresentation = .system
+                    XCTAssertTrue(tabs.bottomAccessory === replacement)
+                }
+                tabs.tabBarAccessories = []
+                tabs.refreshBarPresentation()
+                XCTAssertTrue(tabs.bottomAccessory === replacement)
+                XCTAssertNil(tabs.nativeTabAccessoryView)
+                if let replacement = replacement, replacement.contentView === installed.contentView {
+                    XCTAssertNotNil(find(action.id, in: replacement.contentView))
+                }
+            }
+        }
+    }
+
     func testCapsuleAccessoriesUseTheDockOnIOS26() {
         let tabs = makeTabs()
         var fired = 0
@@ -176,6 +244,123 @@ final class TabBarAccessoryTests: XCTestCase {
         XCTAssertEqual(tabs.viewControllers?.count, 3)
         XCTAssertEqual(tabs.viewControllers?.first?.tabBarItem.accessibilityIdentifier, "tab.one")
         XCTAssertEqual(tabs.selectedIndex, 1)
+    }
+
+    func testLegacySelectionInterceptorForwardsToLatestHostAndRestoresIt() throws {
+        guard #unavailable(iOS 26.0) else { throw XCTSkip("Requires accessory tab items") }
+        let tabs = makeTabs()
+        tabs.barPresentation = .system
+        let initial = AccessorySelectionRecorder(), replacement = AccessorySelectionRecorder()
+        replacement.orientations = .landscape
+        replacement.allowsSelection = false
+        tabs.delegate = initial
+        let selected = try XCTUnwrap(tabs.selectedViewController)
+        let destination = try XCTUnwrap(tabs.viewControllers?.last)
+        let orientation = #selector(UITabBarControllerDelegate.tabBarControllerSupportedInterfaceOrientations(_:))
+        var calls = 0
+        let action = ShellTabBarAccessory(id: "add", icon: .systemSymbol("plus"), position: .trailing) { calls += 1 }
+        tabs.tabBarAccessories = [action]
+        func checkAction(expectedCalls: Int) throws {
+            let item = try XCTUnwrap(tabs.viewControllers?.first { $0.tabBarItem.accessibilityIdentifier == action.id })
+            XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelect: item), false)
+            XCTAssertEqual(calls, expectedCalls)
+            XCTAssertTrue(tabs.selectedViewController === selected)
+        }
+
+        try checkAction(expectedCalls: 1)
+        XCTAssertTrue(tabs.delegate?.responds(to: orientation) == true)
+        XCTAssertEqual(tabs.delegate?.tabBarControllerSupportedInterfaceOrientations?(tabs), .portrait)
+        XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelect: destination), true)
+        tabs.delegate?.tabBarController?(tabs, didSelect: destination)
+        XCTAssertEqual(initial.queries, [destination])
+        XCTAssertEqual(initial.selections, [destination])
+
+        tabs.delegate = replacement
+        try checkAction(expectedCalls: 2)
+        XCTAssertEqual(tabs.delegate?.tabBarControllerSupportedInterfaceOrientations?(tabs), .landscape)
+        XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelect: destination), false)
+        replacement.allowsSelection = true
+        XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelect: destination), true)
+        tabs.delegate?.tabBarController?(tabs, didSelect: destination)
+        XCTAssertEqual(replacement.queries, [destination, destination])
+        XCTAssertEqual(replacement.selections, [destination])
+        XCTAssertEqual(initial.queries, [destination])
+        XCTAssertEqual(initial.selections, [destination])
+        tabs.tabBarAccessories = []
+        XCTAssertTrue(tabs.delegate === replacement)
+
+        tabs.tabBarAccessories = [action]
+        tabs.delegate = nil
+        try checkAction(expectedCalls: 3)
+        XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelect: destination), true)
+        XCTAssertFalse(tabs.delegate?.responds(to: orientation) == true)
+        XCTAssertEqual(replacement.queries, [destination, destination])
+        tabs.tabBarAccessories = []
+        XCTAssertNil(tabs.delegate)
+    }
+
+    func testLegacyInterceptorRestoresSelfDelegateAndKeepsHostWeak() throws {
+        guard #unavailable(iOS 26.0) else { throw XCTSkip("Requires accessory tab items") }
+        let tabs = makeTabs()
+        tabs.barPresentation = .system
+        tabs.delegate = tabs
+        let action = ShellTabBarAccessory(id: "add", icon: .systemSymbol("plus"), position: .trailing) { }
+        tabs.tabBarAccessories = [action]
+        let effective = try XCTUnwrap(tabs.delegate)
+        tabs.delegate = effective
+        let destination = try XCTUnwrap(tabs.selectedViewController)
+        XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelect: destination), true)
+        tabs.delegate?.tabBarController?(tabs, didSelect: destination)
+        tabs.barPresentation = .classic
+        XCTAssertTrue(tabs.delegate === tabs)
+
+        tabs.barPresentation = .system
+        weak var released: AccessorySelectionRecorder?
+        autoreleasepool {
+            let temporary = AccessorySelectionRecorder()
+            released = temporary
+            tabs.delegate = temporary
+        }
+        XCTAssertNil(released)
+        XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelect: destination), true)
+        tabs.tabBarAccessories = []
+        XCTAssertNil(tabs.delegate)
+    }
+
+    func testIOS18TabSelectorInterceptsAccessoriesWhenReplacementHostOptsIn() throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("Requires UITab delegate callbacks") }
+        guard #unavailable(iOS 26.0) else { throw XCTSkip("Requires accessory tab items") }
+        let tabs = makeTabs()
+        tabs.barPresentation = .system
+        let initial = AccessorySelectionRecorder(), replacement = AccessoryTabSelectionRecorder()
+        tabs.delegate = initial
+        var calls = 0
+        tabs.tabBarAccessories = [ShellTabBarAccessory(id: "add", icon: .systemSymbol("plus"), position: .trailing) { calls += 1 }]
+        let selector = #selector(UITabBarControllerDelegate.tabBarController(_:shouldSelectTab:))
+        XCTAssertFalse(tabs.delegate?.responds(to: selector) == true)
+        tabs.delegate = replacement
+        XCTAssertTrue(tabs.delegate?.responds(to: selector) == true)
+        let selected = try XCTUnwrap(tabs.selectedViewController)
+        let placeholder = try XCTUnwrap(tabs.viewControllers?.first { $0.tabBarItem.accessibilityIdentifier == "add" })
+        // The legacy path uses viewControllers. Provide UITab arguments for the optional delegate entry point.
+        let destination = UITab(title: "Home", image: nil, identifier: "home") { _ in selected }
+        let accessory = UITab(title: "Add", image: nil, identifier: "add") { _ in placeholder }
+        XCTAssertTrue(destination.viewController === selected)
+        XCTAssertTrue(accessory.viewController === placeholder)
+        XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelectTab: accessory), false)
+        XCTAssertEqual(calls, 1)
+        XCTAssertTrue(tabs.selectedViewController === selected)
+        replacement.allowsSelection = false
+        XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelectTab: destination), false)
+        replacement.allowsSelection = true
+        XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelectTab: destination), true)
+        tabs.delegate?.tabBarController?(tabs, didSelectTab: destination, previousTab: nil)
+        XCTAssertEqual(replacement.tabQueries, [destination, destination])
+        XCTAssertEqual(replacement.tabSelections, [destination])
+        XCTAssertTrue(replacement.queries.isEmpty)
+        XCTAssertTrue(initial.queries.isEmpty)
+        tabs.tabBarAccessories = []
+        XCTAssertTrue(tabs.delegate === replacement)
     }
 
     func testAccessoryStateSurvivesRenderingSwitch() {
@@ -609,3 +794,40 @@ final class TabBarAccessoryTests: XCTestCase {
 
 @MainActor
 private final class AccessoryFixture: BoneViewController {}
+
+@MainActor
+private class AccessorySelectionRecorder: NSObject, UITabBarControllerDelegate {
+    var allowsSelection = true
+    var orientations = UIInterfaceOrientationMask.portrait
+    var queries: [UIViewController] = []
+    var selections: [UIViewController] = []
+
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        queries.append(viewController)
+        return allowsSelection
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        selections.append(viewController)
+    }
+
+    func tabBarControllerSupportedInterfaceOrientations(_ tabBarController: UITabBarController) -> UIInterfaceOrientationMask {
+        orientations
+    }
+}
+
+@available(iOS 18.0, *)
+@MainActor
+private final class AccessoryTabSelectionRecorder: AccessorySelectionRecorder {
+    var tabQueries: [UITab] = []
+    var tabSelections: [UITab] = []
+
+    @objc func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+        tabQueries.append(tab)
+        return allowsSelection
+    }
+
+    @objc func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
+        tabSelections.append(selectedTab)
+    }
+}

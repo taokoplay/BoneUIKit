@@ -23,8 +23,9 @@ public final class ShellBackgroundView: UIView {
     private var posterVersion: UInt64 = 0
     private var videoVersion: UInt64 = 0
     private var htmlVersion: UInt64 = 0
-    private var imageSignature: String?
-    private var posterSignature: String?
+    private typealias ImageRequest = (signature: String, job: ShellBackgroundCache.Job)
+    private var imageRequest: ImageRequest?
+    private var posterRequest: ImageRequest?
     private var primaryImage: ShellBackgroundPreparedImage?
     private var posterImage: ShellBackgroundPreparedImage?
     private var primaryComplete = false
@@ -104,11 +105,22 @@ public final class ShellBackgroundView: UIView {
         ShellBackgroundPlaybackBudget.rebalance()
     }
 
-    /// 应用新的背景配置；传入 nil 会停止并释放当前背景资源。
+    /// 应用新的背景配置。传入 nil 会停止并释放当前背景资源。
+    /// 再次应用相同配置时，会重试因清空缓存而取消的图片或海报请求。
     /// - Parameter configuration: 要应用的背景配置；为空时清除背景。
     public func apply(_ configuration: ShellBackgroundConfiguration?) {
         guard let configuration = configuration else { stopAndRelease(); return }
         if self.configuration == configuration {
+            // Invalidate the old subscription now, even if empty bounds defer its replacement.
+            if imageRequest?.job.wasCancelledByReset == true {
+                imageVersion &+= 1
+                imageRequest = nil
+            }
+            if posterRequest?.job.wasCancelledByReset == true {
+                posterVersion &+= 1
+                posterRequest = nil
+                posterFailure = nil
+            }
             refreshImagesIfNeeded()
             ShellBackgroundPlaybackBudget.rebalance()
             return
@@ -116,7 +128,7 @@ public final class ShellBackgroundView: UIView {
         generation &+= 1
         releaseMedia()
         self.configuration = configuration
-        imageSignature = nil; posterSignature = nil
+        imageRequest = nil; posterRequest = nil
         imageVersion &+= 1; posterVersion &+= 1
         primaryImage = nil; posterImage = nil
         primaryComplete = false
@@ -178,7 +190,7 @@ public final class ShellBackgroundView: UIView {
         imageView.image = nil; posterView.image = nil
         imageView.backgroundColor = .clear; overlayView.backgroundColor = .clear
         backgroundColor = .clear
-        imageSignature = nil; posterSignature = nil
+        imageRequest = nil; posterRequest = nil
         failure = nil; posterFailure = nil
         isPlaybackRunning = false
         publish(ShellBackgroundStatus(.idle, kind: "none"))
@@ -200,12 +212,11 @@ public final class ShellBackgroundView: UIView {
         let currentGeneration = generation
         if let poster = configuration.poster {
             let key = signature(animated: false)
-            if posterSignature != key {
-                posterSignature = key
+            if posterRequest?.signature != key {
                 posterVersion &+= 1
                 let version = posterVersion
-                ShellBackgroundCache.load(poster, targetSize: bounds.size, scale: renderScale,
-                                          traits: traitCollection, animated: false) { [weak self] result in
+                let job = ShellBackgroundCache.load(poster, targetSize: bounds.size, scale: renderScale,
+                                                    traits: traitCollection, animated: false) { [weak self] result in
                     guard let self = self, self.generation == currentGeneration, self.posterVersion == version else { return }
                     switch result {
                     case .success(let prepared):
@@ -216,6 +227,7 @@ public final class ShellBackgroundView: UIView {
                     }
                     self.updateStatus()
                 }
+                posterRequest = (key, job)
             }
         }
         let resource: ShellBackgroundResource
@@ -226,16 +238,15 @@ public final class ShellBackgroundView: UIView {
         default: return
         }
         let key = signature(animated: animated)
-        guard imageSignature != key else { return }
-        imageSignature = key
+        guard imageRequest?.signature != key else { return }
         imageVersion &+= 1
         let version = imageVersion
         animation?.pause(); animation = nil
         if animated { isPlaybackRunning = false }
         primaryComplete = false
         failure = nil
-        ShellBackgroundCache.load(resource, targetSize: bounds.size, scale: renderScale,
-                                  traits: traitCollection, animated: animated) { [weak self] result in
+        let job = ShellBackgroundCache.load(resource, targetSize: bounds.size, scale: renderScale,
+                                            traits: traitCollection, animated: animated) { [weak self] result in
             guard let self = self, self.generation == currentGeneration, self.imageVersion == version else { return }
             self.primaryComplete = true
             switch result {
@@ -260,6 +271,7 @@ public final class ShellBackgroundView: UIView {
             self.updateStatus()
             ShellBackgroundPlaybackBudget.rebalance()
         }
+        imageRequest = (key, job)
         updateStatus()
     }
 

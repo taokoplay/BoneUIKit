@@ -225,8 +225,8 @@ final class AnimatedTabAccessoryTests: XCTestCase {
             ShellTab(id: "three", title: "Three", symbol: "triangle", root: BoneViewController())
         ])
         tabs.barPresentation = presentation
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .first { $0.activationState == .foregroundActive }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
         let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = tabs
         window.makeKeyAndVisible()

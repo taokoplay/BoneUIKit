@@ -1,4 +1,5 @@
 import UIKit
+import BoneScrollSupport
 
 /// 两种列表共用的展示协调器；不接管 delegate、dataSource、backgroundView 或 tableFooterView。
 @MainActor
@@ -13,20 +14,20 @@ public final class BoneListPresentation: NSObject {
         set { self.viewportCoordinator.isEnabled = newValue }
     }
 
-    /// 设为 true 可隐藏 iOS 26 起的顶部滚动边缘渐隐。默认 false，沿用 UIKit 的显示规则。
+    /// iOS 26 起的顶部渐隐隐藏偏好。导航栏临时隐藏渐隐时，退出后采用最新偏好。
     public var hidesTopScrollEdgeEffect = false {
         didSet {
-            if #available(iOS 26.0, *) {
-                self.scrollView?.topEdgeEffect.isHidden = self.hidesTopScrollEdgeEffect
+            if #available(iOS 26.0, *), let scrollView {
+                ScrollEdgePolicy.top.setPreferredHidden(hidesTopScrollEdgeEffect, on: scrollView)
             }
         }
     }
 
-    /// 设为 true 可隐藏 iOS 26 起的底部滚动边缘渐隐。默认 false，沿用 UIKit 的显示规则。
+    /// iOS 26 起的底部渐隐隐藏偏好，默认为 false。浮动标签栏临时隐藏渐隐，退出时采用最新偏好。
     public var hidesBottomScrollEdgeEffect = false {
         didSet {
-            if #available(iOS 26.0, *) {
-                self.scrollView?.bottomEdgeEffect.isHidden = self.hidesBottomScrollEdgeEffect
+            if #available(iOS 26.0, *), let scrollView {
+                ScrollEdgePolicy.bottom.setPreferredHidden(hidesBottomScrollEdgeEffect, on: scrollView)
             }
         }
     }

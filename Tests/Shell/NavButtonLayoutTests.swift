@@ -44,33 +44,47 @@ final class NavButtonLayoutTests: XCTestCase {
         })
         withExtendedLifetime(nav) {}
     }
-    func testModuleSpacingIsExactBetweenCompatibilityModuleFrames() throws {
-        let page = NavButtonPage()
-        page.modules = [
-            .group(NavigationButtonGroup(
-                id: "tools",
-                actions: [action("filter", width: 44), action("search", width: 44)],
-                itemSpacing: 5,
-                material: .systemGlass
-            )),
-            .button(action("more", width: 44))
-        ]
-        let nav = BoneNavigationController(rootViewController: page)
-        nav.barPresentation = .system
-        nav.loadViewIfNeeded()
-        nav.view.frame = CGRect(x: 0, y: 0, width: 640, height: 640)
-        page.loadViewIfNeeded()
-        page.view.frame = nav.view.bounds
-        page.refreshScreenConfiguration()
-        nav.view.layoutIfNeeded()
-        page.view.layoutIfNeeded()
-        guard !page.usesSystemNavigationActionLayout else { throw XCTSkip("Compatibility spacing test runs below iOS 27") }
-        let clusters = try XCTUnwrap(page.navigationItem.rightBarButtonItems?.compactMap { $0.customView as? ShellNavButtonCluster })
-        let frames = clusters.map { $0.convert($0.moduleVisualBounds, to: nav.navigationBar) }.sorted { $0.minX < $1.minX }
-        XCTAssertEqual(frames.count, 2)
-        guard frames.count == 2 else { XCTFail("Expected two module clusters"); return }
-        XCTAssertEqual(frames[1].minX - frames[0].maxX, 12, accuracy: 0.1)
-        withExtendedLifetime(nav) {}
+    func testModuleSpacingIsExactBetweenCompatibilityModuleFrames() async throws {
+        if #available(iOS 27.0, *) { throw XCTSkip("Compatibility spacing test runs below iOS 27") }
+        for direction: UIUserInterfaceLayoutDirection in [.leftToRight, .rightToLeft] {
+            let page = NavButtonPage()
+            var calls: [String] = []
+            func button(_ id: String) -> NavigationAction {
+                action(id, width: 44) { calls.append(id) }
+            }
+            page.modules = [
+                .group(NavigationButtonGroup(id: "tools", actions: [button("filter"), button("search")],
+                                             itemSpacing: 5, material: .systemGlass)),
+                .button(button("more"))
+            ]
+            let nav = BoneNavigationController(rootViewController: page)
+            nav.barPresentation = .system
+            let mount = try await MountedShellNavigation(nav, width: 375, direction: direction)
+            defer { mount.unmount() }
+            await mount.layout()
+
+            let items = page.navigationItem.rightBarButtonItems ?? []
+            let clusters = items.compactMap { $0.customView as? ShellNavButtonCluster }
+            XCTAssertEqual(clusters.count, 2)
+            let group = try XCTUnwrap(clusters.first { $0.buttons.count == 2 })
+            let single = try XCTUnwrap(clusters.first { $0.buttons.count == 1 })
+            let surface = try XCTUnwrap(group.subviews.compactMap { $0 as? ShellGlassView }.first { !$0.isHidden })
+            let title = try XCTUnwrap(single.buttons.first?.titleLabel)
+            let groupFrame = surface.convert(surface.bounds, to: nav.navigationBar)
+            let singleFrame = title.convert(title.bounds, to: nav.navigationBar)
+            let gap = direction == .rightToLeft ? groupFrame.minX - singleFrame.maxX : singleFrame.minX - groupFrame.maxX
+            XCTAssertEqual(nav.navigationBar.effectiveUserInterfaceLayoutDirection, direction)
+            XCTAssertEqual(group.effectiveUserInterfaceLayoutDirection, direction)
+            XCTAssertEqual(gap, 12, accuracy: 0.1, "group=\(groupFrame) single=\(singleFrame)")
+            for button in group.buttons + single.buttons {
+                let label = try XCTUnwrap(button.titleLabel)
+                let hit = try mount.hitButton(atCenterOf: label)
+                XCTAssertTrue(hit === button)
+                hit.sendActions(for: .primaryActionTriggered)
+            }
+            XCTAssertEqual(calls, ["filter", "search", "more"])
+            mount.record("\(direction) group=\(groupFrame) single=\(singleFrame) gap=\(gap) calls=\(calls)")
+        }
     }
 
     func testExplicitModulesSubmitOneNativeGroupPerModule() throws {
@@ -125,27 +139,24 @@ final class NavButtonLayoutTests: XCTestCase {
         withExtendedLifetime(nav) {}
     }
 
-
-
-    func testSystemGlassGroupIsOneContinuousSurfaceAcrossItsWholeModule() throws {
-        guard #available(iOS 16.0, *) else { throw XCTSkip("Native groups require iOS 16") }
+    func testSystemGlassGroupIsOneContinuousSurfaceAcrossItsWholeModule() async throws {
         var bookmark = action("bookmark")
-        bookmark.navButton?.normal.effect = .none
+        bookmark.navButton?.normal.effect = .material(.systemGlass)
         var share = action("share")
-        share.navButton?.normal.effect = .none
+        share.navButton?.normal.effect = .material(.systemGlass)
         let group = NavigationButtonGroup(id: "tools", actions: [bookmark, share],
                                           itemSpacing: 8, material: .systemGlass)
         let page = NavButtonPage()
         page.modules = [.group(group)]
         let nav = BoneNavigationController(rootViewController: page)
         nav.barPresentation = .system
-        nav.loadViewIfNeeded()
-        page.loadViewIfNeeded()
-        page.view.bounds.size = CGSize(width: 900, height: 650)
-        page.refreshScreenConfiguration()
-        let item = try XCTUnwrap(page.navigationItem.trailingItemGroups.first?.barButtonItems.first)
+        let mount = try await MountedShellNavigation(nav, width: 375)
+        defer { mount.unmount() }
+        await mount.layout()
+        let item = try XCTUnwrap(page.trailingBarItems.first)
         let cluster = try XCTUnwrap(item.customView as? ShellNavButtonCluster)
-        cluster.layoutIfNeeded()
+        XCTAssertTrue(cluster.window === mount.window)
+        XCTAssertEqual(cluster.buttons.map(\.actionID), ["bookmark", "share"])
         // 组只画一整块表面：组内没有分隔线，多个玻璃元素相接会凹下或叠出暗带。
         let surfaces = cluster.subviews.compactMap { $0 as? ShellGlassView }.filter { !$0.isHidden }
         XCTAssertEqual(surfaces.count, 1)
@@ -153,19 +164,26 @@ final class NavButtonLayoutTests: XCTestCase {
         let surface = try XCTUnwrap(surfaces.first)
         // 表面覆盖整个模块可见范围（含两侧 44 pt 触控补偿），内部按钮不再各自带表面。
         XCTAssertEqual(surface.frame, cluster.bounds)
+        XCTAssertGreaterThan(surface.bounds.width, 2 * 44)
+        XCTAssertGreaterThanOrEqual(surface.bounds.height, 32)
+        let onBar = surface.convert(surface.bounds, to: nav.navigationBar)
+        let first = try XCTUnwrap(cluster.buttons.first)
+        let last = try XCTUnwrap(cluster.buttons.last)
+        let gap = last.frame.minX - first.frame.maxX
+        XCTAssertEqual(gap, 8, accuracy: 0.5)
+        mount.record("group=\(onBar) buttons=\(cluster.buttons.map(\.frame)) innerGap=\(gap) surfaces=\(surfaces.count)")
         XCTAssertTrue(cluster.buttons.allSatisfy { button in
             button.subviews.compactMap { $0 as? ShellGlassView }.allSatisfy(\.isHidden)
         })
         // 胶囊圆角等于厚度的一半，整条轮廓是一条直线边而不是凹口。
         XCTAssertEqual(surface.layer.cornerRadius, surface.frame.height / 2, accuracy: 0.5)
         // 组内按钮在胶囊里左右对称，图标不会偏向一端。
-        XCTAssertEqual(cluster.buttons[0].frame.minX,
-                       surface.frame.maxX - cluster.buttons[1].frame.maxX, accuracy: 0.5)
+        XCTAssertEqual(first.frame.minX, surface.frame.maxX - last.frame.maxX, accuracy: 0.5)
         if #available(iOS 26.0, *) {
+            XCTAssertTrue(item.hidesSharedBackground)
             XCTAssertEqual(surface.resolution.resolved, .systemGlass)
             XCTAssertFalse(surface.layer.masksToBounds, "System glass draws its highlight outside its bounds")
         }
-        withExtendedLifetime(nav) {}
     }
 
     func testGroupSurfaceAndItsIconsFollowTheModuleOffset() throws {
@@ -421,39 +439,92 @@ final class NavButtonLayoutTests: XCTestCase {
         }
     }
 
-    func testClassicNarrowBarReservesBackAndMoreAndDispatchesEachMenuActionOnce() throws {
+    func testClassicNarrowBarReservesBackAndMoreAndDispatchesEachMenuActionOnce() async throws {
         let page = NavButtonPage()
         var calls: [String] = []
         let done = NavigationAction(id: "done", title: "Done", navButton: .init(normal: .init(size: .preferred(.init(width: 58, height: 32)))), role: .confirmation) { calls.append("done") }
         page.modules = [.button(done), .button(action("a") { calls.append("a") }), .button(action("b") { calls.append("b") })]
-        let nav = BoneNavigationController(rootViewController: UIViewController())
+        let root = UIViewController()
+        let nav = BoneNavigationController(rootViewController: root)
         nav.barPresentation = .classic
-        nav.loadViewIfNeeded()
-        nav.pushViewController(page, animated: false)
-        page.loadViewIfNeeded()
-        page.view.bounds.size = CGSize(width: 320, height: 640)
-        page.refreshScreenConfiguration()
+        nav.setViewControllers([root, page], animated: false)
+        let mount = try await MountedShellNavigation(nav, width: 320)
+        defer { mount.unmount() }
+        await mount.layout()
+        XCTAssertEqual(page.view.bounds.width, 320)
         XCTAssertEqual(page.visibleActionIDs, ["done"])
         XCTAssertEqual(page.overflowActionIDs, ["a", "b"])
-        let more = try XCTUnwrap(page.navigationItem.rightBarButtonItems?.first { $0.accessibilityIdentifier == "shell.overflow" }?.menu)
-        let entries = more.children.compactMap { $0 as? UIAction }
+        let bar = try XCTUnwrap(nav.classicNavigationBarView)
+        let back = try XCTUnwrap(bar.subviews.first { $0.accessibilityIdentifier == "shell.classic.back" })
+        let more = try XCTUnwrap(bar.subviews.first { $0.accessibilityIdentifier == "shell.overflow" } as? UIButton)
+        XCTAssertTrue(try mount.hitButton(atCenterOf: more) === more)
+        XCTAssertTrue(more.showsMenuAsPrimaryAction)
+        let entries = try XCTUnwrap(more.menu).children.compactMap { $0 as? UIAction }
         XCTAssertEqual(entries.map(\.identifier.rawValue), ["action.a", "action.b"])
         entries.forEach(invoke)
         XCTAssertEqual(calls, ["a", "b"])
-        let doneItem = try XCTUnwrap(page.navigationItem.rightBarButtonItems?.first { $0.accessibilityIdentifier == "action.done" })
+        let doneItem = try XCTUnwrap(page.trailingBarItems.first { $0.accessibilityIdentifier == "action.done" } as? ShellNavigationBarItem)
         XCTAssertEqual(doneItem.style, .plain)
         XCTAssertNil(doneItem.primaryAction)
-        let doneCluster = try XCTUnwrap(doneItem.customView as? ShellNavButtonCluster)
-        XCTAssertEqual(doneCluster.buttons.first?.currentTitle, "Done")
-        let doneSlot = try XCTUnwrap(page.navigationItem.rightBarButtonItems?.compactMap { ($0 as? ShellNavigationBarItem)?.classicSlot }.first)
-        doneSlot.buttons.first?.sendActions(for: .primaryActionTriggered)
+        let slot = try XCTUnwrap(doneItem.classicSlot)
+        let button = try XCTUnwrap(slot.buttons.first)
+        XCTAssertEqual(button.currentTitle, "Done")
+        let title = try XCTUnwrap(bar.subviews.first { $0.accessibilityIdentifier == "shell.classic.title" })
+        XCTAssertEqual(back.frame.width, 44)
+        XCTAssertEqual(more.frame.width, 44)
+        XCTAssertEqual(button.frame.width, 58)
+        XCTAssertLessThanOrEqual(back.frame.maxX, title.frame.minX)
+        XCTAssertLessThanOrEqual(title.frame.maxX, slot.frame.minX)
+        XCTAssertLessThanOrEqual(slot.frame.maxX, more.frame.minX)
+        let hit = try mount.hitButton(atCenterOf: button)
+        XCTAssertTrue(hit === button)
+        hit.sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(calls, ["a", "b", "done"])
+        mount.record("back=\(back.frame) title=\(title.frame) doneSlot=\(slot.frame) more=\(more.frame) calls=\(calls)")
         XCTAssertFalse(page.navigationItem.hidesBackButton)
         page.modules = [.button(done)]
         page.refreshScreenConfiguration()
+        await mount.layout()
+        XCTAssertTrue(page.overflowActionIDs.isEmpty)
+        XCTAssertFalse(bar.subviews.contains { $0.accessibilityIdentifier == "shell.overflow" })
         entries.forEach(invoke)
         XCTAssertEqual(calls, ["a", "b", "done"])
-        withExtendedLifetime(nav) {}
+        let backHit = try mount.hitButton(atCenterOf: back)
+        XCTAssertTrue(backHit === back)
+        UIView.performWithoutAnimation { backHit.sendActions(for: .touchUpInside) }
+        XCTAssertTrue(nav.topViewController === root)
+        await mount.layout()
+    }
+
+    func testClassicLeadingOverflowReservesMoreAndKeepsGroupsAtomic() async throws {
+        let page = NavButtonPage()
+        let group = NavigationButtonGroup(id: "tools", actions: [action("a", width: 44), action("b", width: 44)], itemSpacing: 8)
+        let tail = action("tail", width: 60)
+        page.leadingModules = [.button(action("first", width: 116)), .group(group), .button(tail)]
+        let nav = BoneNavigationController(rootViewController: page)
+        nav.barPresentation = .classic
+        // 留出外屏的横向安全区，在同一可用宽度上分别构造强制溢出与整组可见两种状态。
+        let mount = try await MountedShellNavigation(nav, width: 360)
+        defer { mount.unmount() }
+        await mount.layout()
+        XCTAssertEqual(page.visibleActionIDs, ["first"])
+        XCTAssertEqual(page.overflowActionIDs, ["a", "b", "tail"])
+        let bar = try XCTUnwrap(nav.classicNavigationBarView)
+        let more = try XCTUnwrap(bar.subviews.first { $0.accessibilityIdentifier == "shell.overflow" } as? UIButton)
+        XCTAssertTrue(try mount.hitButton(atCenterOf: more) === more)
+        let entries = try XCTUnwrap(more.menu).children.compactMap { $0 as? UIAction }
+        XCTAssertEqual(entries.map(\.identifier.rawValue), ["action.a", "action.b", "action.tail"])
+
+        // 同宽根页去掉首项后，组槽位（含组间距）和尾项一起放得下，无需再扣 More 的宽度。
+        page.leadingModules = [.group(group), .button(tail)]
+        page.refreshScreenConfiguration()
+        await mount.layout()
+        XCTAssertEqual(page.visibleActionIDs, ["a", "b", "tail"])
+        XCTAssertTrue(page.overflowActionIDs.isEmpty)
+        XCTAssertNil(more.superview)
+        let slots = (page.navigationItem.leftBarButtonItems ?? []).compactMap { ($0 as? ShellNavigationBarItem)?.classicSlot }
+        XCTAssertEqual(slots.map { $0.frame.width }, [44 + 8 + 44 + 12, 60])
+        mount.record("leading slots=\(slots.map(\.frame)) visible=\(page.visibleActionIDs)")
     }
 
     func testExplicitGroupReordersBetweenRenderersAndRestoresStandardItem() throws {
@@ -523,12 +594,94 @@ final class NavButtonLayoutTests: XCTestCase {
     }
 }
 
-private final class NavButtonPage: BoneViewController {
+@MainActor
+final class NavButtonPage: BoneViewController {
     var modules: [NavigationModule] = []
+    var leadingModules: [NavigationModule] = []
 
     override func configureScreen(_ screen: inout ScreenConfiguration) {
         screen.navigation.title = "Source"
         screen.navigation.moduleSpacing = 12
+        screen.navigation.leadingModules = leadingModules
         screen.navigation.trailingModules = modules
+    }
+
+    var trailingBarItems: [UIBarButtonItem] {
+        if #available(iOS 27.0, *), usesSystemNavigationActionLayout {
+            return navigationItem.trailingItemGroups.flatMap(\.barButtonItems)
+                + (navigationItem.pinnedTrailingGroup?.barButtonItems ?? [])
+        }
+        return navigationItem.rightBarButtonItems ?? []
+    }
+}
+
+@MainActor
+struct MountedShellNavigation {
+    let window: UIWindow
+
+    private final class Parent: UIViewController {
+        let appeared = XCTestExpectation(description: "Navigation container appeared")
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            appeared.fulfill()
+        }
+    }
+
+    init(_ nav: BoneNavigationController, width: CGFloat, direction: UIUserInterfaceLayoutDirection = .leftToRight) async throws {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = try XCTUnwrap(scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)
+        window = UIWindow(windowScene: scene)
+        let semantic: UISemanticContentAttribute = direction == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        window.semanticContentAttribute = semantic
+        let parent = Parent()
+        parent.view.semanticContentAttribute = semantic
+        parent.addChild(nav)
+        parent.setOverrideTraitCollection(UITraitCollection(layoutDirection: direction == .rightToLeft ? .rightToLeft : .leftToRight), forChild: nav)
+        nav.view.semanticContentAttribute = semantic
+        nav.navigationBar.semanticContentAttribute = nav.view.semanticContentAttribute
+        parent.view.addSubview(nav.view)
+        nav.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            nav.view.widthAnchor.constraint(equalToConstant: width),
+            nav.view.centerXAnchor.constraint(equalTo: parent.view.centerXAnchor),
+            nav.view.topAnchor.constraint(equalTo: parent.view.topAnchor),
+            nav.view.bottomAnchor.constraint(equalTo: parent.view.bottomAnchor)
+        ])
+        nav.didMove(toParent: parent)
+        UIView.performWithoutAnimation {
+            window.rootViewController = parent
+            window.isHidden = false
+            window.layoutIfNeeded()
+        }
+        let result = await XCTWaiter.fulfillment(of: [parent.appeared], timeout: 2)
+        XCTAssertEqual(result, .completed)
+        XCTAssertTrue(nav.view.window === window)
+        XCTAssertEqual(nav.view.bounds.width, width, accuracy: 0.5)
+    }
+
+    func unmount() {
+        UIView.performWithoutAnimation {
+            window.isHidden = true
+        }
+    }
+
+    func layout() async {
+        window.layoutIfNeeded()
+        // 栏位在页面布局之后还会在主队列校正一次模块间距。
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        window.layoutIfNeeded()
+    }
+
+    func hitButton(atCenterOf view: UIView) throws -> UIButton {
+        XCTAssertTrue(view.window === window)
+        let center = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: window)
+        return try XCTUnwrap(window.hitTest(center, with: nil) as? UIButton, "Expected a button at \(center)")
+    }
+
+    func record(_ message: String) {
+        XCTContext.runActivity(named: message) { _ in }
     }
 }

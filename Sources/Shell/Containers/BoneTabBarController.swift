@@ -315,13 +315,19 @@ open class BoneTabBarController: UITabBarController {
 
     /// iOS 26 and later: the system accessory slot hosts custom buttons.
     private func installSystemAccessorySlot() {
-        guard #available(iOS 26.0, *) else {
-            nativeTabAccessoryView = nil
-            return
-        }
+        guard #available(iOS 26.0, *) else { return }
         guard !tabBarAccessories.isEmpty else {
             clearSystemAccessorySlot()
             return
+        }
+        switch systemAccessorySlot {
+        case .installed(let installed, _) where bottomAccessory !== installed:
+            clearSystemAccessorySlot()
+            return
+        case .yieldedToHost:
+            return
+        default:
+            break
         }
         let row: ShellSystemTabAccessoryRow
         if let existing = nativeTabAccessoryView as? ShellSystemTabAccessoryRow {
@@ -344,19 +350,32 @@ open class BoneTabBarController: UITabBarController {
             ?? UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: traitCollection)
         row.controllerIsVisible = shellIsVisible
         row.update(items: accessoryItems().map { $0.1 }, tint: tint, font: font)
-        if systemBottomAccessory?.contentView !== row {
+        if case .idle = systemAccessorySlot {
             row.frame = CGRect(x: 0, y: 0, width: max(160, view.bounds.width - 24), height: 50)
-            systemBottomAccessory = UITabAccessory(contentView: row)
+            let installed = UITabAccessory(contentView: row)
+            systemAccessorySlot = .installed(installed, previous: bottomAccessory)
+            bottomAccessory = installed
         }
     }
 
     private func clearSystemAccessorySlot() {
-        if #available(iOS 26.0, *) {
-            (nativeTabAccessoryView as? ShellSystemTabAccessoryRow)?.discardAccessories()
-            if systemBottomAccessory != nil { systemBottomAccessory = nil }
+        guard #available(iOS 26.0, *) else { return }
+        if case let .installed(installed, previous) = systemAccessorySlot {
+            if bottomAccessory === installed {
+                systemAccessorySlot = .idle
+                bottomAccessory = previous as? UITabAccessory
+            } else {
+                systemAccessorySlot = .yieldedToHost
+            }
+            // 宿主也可能用新的 UITabAccessory 接管同一行视图。
+            if let row = nativeTabAccessoryView as? ShellSystemTabAccessoryRow, bottomAccessory?.contentView !== row {
+                row.discardAccessories()
+                row.removeFromSuperview()
+            }
+            nativeTabAccessoryView = nil
         }
-        nativeTabAccessoryView?.removeFromSuperview()
-        nativeTabAccessoryView = nil
+        // 配置仍生效时，切换渲染器或刷新样式都应保留宿主的决定。
+        if tabBarAccessories.isEmpty { systemAccessorySlot = .idle }
     }
 
     /// Below iOS 26: accessory buttons are real tab items, arranged by UIKit in order.
@@ -378,9 +397,9 @@ open class BoneTabBarController: UITabBarController {
         arranged += plain
         arranged += trailing.map(makeAccessoryController)
         guard arranged.count != controllers.count || !controllers.elementsEqual(arranged, by: ===) else { return }
+        if accessoryDelegate == nil { installAccessoryDelegate(for: super.delegate) }
         viewControllers = arranged
         selectedViewController = keep
-        installSelfAsDelegate()
     }
 
     private func makeAccessoryController(_ accessory: ShellTabBarAccessory) -> UIViewController {
@@ -408,19 +427,30 @@ open class BoneTabBarController: UITabBarController {
             viewControllers = plain
             if let keep = keep { selectedViewController = keep }
         }
-        uninstallSelfAsDelegate()
+        if let proxy = accessoryDelegate {
+            accessoryDelegate = nil
+            if super.delegate === proxy { super.delegate = proxy.host }
+        }
     }
 
-    private func installSelfAsDelegate() {
-        guard super.delegate !== self else { return }
-        forwardedTabDelegate = super.delegate
-        super.delegate = self
+    /// 兼容标签项挂载期间由 SDK 拦截附加操作，其余回调交给最近设置的宿主代理。
+    open override var delegate: UITabBarControllerDelegate? {
+        get { super.delegate }
+        set {
+            guard let proxy = accessoryDelegate else {
+                super.delegate = newValue
+                return
+            }
+            guard newValue !== proxy else { return }
+            installAccessoryDelegate(for: newValue)
+        }
     }
 
-    private func uninstallSelfAsDelegate() {
-        guard super.delegate === self else { return }
-        super.delegate = forwardedTabDelegate
-        forwardedTabDelegate = nil
+    private func installAccessoryDelegate(for host: UITabBarControllerDelegate?) {
+        // 新代理对象使 UIKit 在宿主变更时重新查询可选方法。
+        let proxy = AccessoryTabDelegateProxy(owner: self, host: host)
+        accessoryDelegate = proxy
+        super.delegate = proxy
     }
 
     /// Dock geometry mirrors the system capsule insets.
@@ -645,11 +675,13 @@ open class BoneTabBarController: UITabBarController {
 
     /// 使用系统附加操作区域时承载附加按钮的视图。
     public private(set) var nativeTabAccessoryView: UIView?
-    @available(iOS 26.0, *)
-    private var systemBottomAccessory: UITabAccessory? {
-        get { bottomAccessory }
-        set { bottomAccessory = newValue }
+    private enum SystemAccessorySlot {
+        case idle
+        // 两个对象都是 UITabAccessory，旧系统上的容器存储不依赖该类型。
+        case installed(AnyObject, previous: AnyObject?)
+        case yieldedToHost
     }
+    private var systemAccessorySlot = SystemAccessorySlot.idle
     /// 兼容渲染器承载的前侧附加按钮。
     public private(set) var leadingAccessoryButtons: [UIView] = []
     /// 兼容渲染器承载的后侧附加按钮。
@@ -658,7 +690,11 @@ open class BoneTabBarController: UITabBarController {
     /// Legacy accessory tab items keyed by their placeholder controllers.
     private var accessoryControllers: [UIViewController: String] = [:]
     private var accessoryAction: [UIViewController: () -> Void] = [:]
-    private weak var forwardedTabDelegate: UITabBarControllerDelegate?
+    private var accessoryDelegate: AccessoryTabDelegateProxy?
+    private var forwardedTabDelegate: UITabBarControllerDelegate? {
+        guard let host = accessoryDelegate?.host, host !== self else { return nil }
+        return host
+    }
 
     /// 标签栏文字、图标和标题显示方式的样式。
     public var tabBarStyle = ShellTabBarStyle() {
@@ -1018,6 +1054,12 @@ open class BoneTabBarController: UITabBarController {
 // MARK: - Accessory selection interception
 
 extension BoneTabBarController: UITabBarControllerDelegate {
+    fileprivate func performAccessoryAction(for controller: UIViewController?) -> Bool {
+        guard let controller = controller, let action = accessoryAction[controller] else { return false }
+        action()
+        return true
+    }
+
     /// 拦截附加操作的选择，将其作为按钮执行并保持当前标签。
     /// - Parameters:
     ///   - tabBarController: 触发选择的标签栏控制器。
@@ -1025,10 +1067,7 @@ extension BoneTabBarController: UITabBarControllerDelegate {
     /// - Returns: 是否允许 UIKit 切换到该控制器。
     public func tabBarController(_ tabBarController: UITabBarController,
                                  shouldSelect viewController: UIViewController) -> Bool {
-        if let action = accessoryAction[viewController] {
-            action()
-            return false
-        }
+        if performAccessoryAction(for: viewController) { return false }
         return forwardedTabDelegate?.tabBarController?(tabBarController, shouldSelect: viewController) ?? true
     }
 
@@ -1052,5 +1091,44 @@ extension BoneTabBarController: UITabBarControllerDelegate {
                                  to toVC: UIViewController) -> UIViewControllerAnimatedTransitioning? {
         forwardedTabDelegate?.tabBarController?(tabBarController,
                                                 animationControllerForTransitionFrom: fromVC, to: toVC)
+    }
+}
+
+private nonisolated final class AccessoryTabDelegateProxy: NSObject, UITabBarControllerDelegate {
+    private weak var owner: BoneTabBarController?
+    private(set) weak var host: UITabBarControllerDelegate?
+
+    init(owner: BoneTabBarController, host: UITabBarControllerDelegate?) {
+        self.owner = owner
+        if let previous = host as? AccessoryTabDelegateProxy, previous.owner === owner {
+            self.host = previous.host
+        } else {
+            self.host = host
+        }
+    }
+
+    @MainActor
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
+        owner?.tabBarController(tabBarController, shouldSelect: viewController) ?? true
+    }
+
+    @available(iOS 18.0, *)
+    @MainActor
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+        if owner?.performAccessoryAction(for: tab.viewController) == true { return false }
+        return host?.tabBarController?(tabBarController, shouldSelectTab: tab) ?? true
+    }
+
+    override func responds(to selector: Selector!) -> Bool {
+        // 只有宿主订阅 UITab 选择时才启用这条路径，保留 UIKit 的旧选择回调。
+        if #available(iOS 18.0, *), selector == #selector(UITabBarControllerDelegate.tabBarController(_:shouldSelectTab:)) {
+            return host?.responds(to: selector) == true
+        }
+        return super.responds(to: selector) || host?.responds(to: selector) == true
+    }
+
+    override func forwardingTarget(for selector: Selector!) -> Any? {
+        if let host = host, host.responds(to: selector) { return host }
+        return super.forwardingTarget(for: selector)
     }
 }

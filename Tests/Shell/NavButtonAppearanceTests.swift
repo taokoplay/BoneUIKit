@@ -176,55 +176,77 @@ final class NavButtonAppearanceTests: XCTestCase {
         XCTAssertEqual(host.preferredVisualSize, .zero)
     }
 
-    func testMaterialSwitchesBetweenOneEffectAndSolidOrTransparentWithoutChangingDeviceSettings() throws {
+    func testMaterialSwitchesBetweenOneEffectAndSolidOrTransparentWithoutChangingDeviceSettings() async throws {
         var action = NavigationAction(id: "done", title: "Done") {}
         action.navButton = .init(normal: .init(size: .preferred(CGSize(width: 72, height: 44)),
                                                effect: .material(.systemDefault)),
                                  vertical: .init(size: .preferred(CGSize(width: 44, height: 72)),
-                                                 effect: .material(.systemGlass)))
-        let host = ShellNavButtonHost()
-        host.update(action: action, textStyle: .init()) {}
-        host.bounds.size = host.preferredVisualSize
+                                                 effect: .material(.systemGlass), tintColor: .systemOrange))
+        let page = NavButtonPage()
+        page.modules = [.button(action)]
+        let nav = BoneNavigationController(rootViewController: page)
+        nav.barPresentation = .system
+        let mount = try await MountedShellNavigation(nav, width: 375)
+        defer { mount.unmount() }
+        await mount.layout()
+        let cluster = try XCTUnwrap(page.trailingBarItems.first?.customView as? ShellNavButtonCluster)
+        let host = try XCTUnwrap(cluster.buttons.first)
+        let surface = try XCTUnwrap(surface(in: host))
+        XCTAssertTrue(host.window === mount.window)
         host.updateMaterial(reduceTransparency: false)
         host.layoutIfNeeded()
         let blur = try XCTUnwrap(effectViews(in: host).first)
         XCTAssertTrue(blur.effect is UIBlurEffect)
         XCTAssertEqual(effectViews(in: host).count, 1)
-        XCTAssertEqual(blur.superview?.frame, host.bounds)
+        XCTAssertTrue(blur.superview === surface)
+        XCTAssertEqual(surface.frame.midY, host.bounds.midY, accuracy: 0.1)
+        XCTAssertEqual(surface.frame.width, host.bounds.width, accuracy: 0.1)
+        XCTAssertEqual(surface.frame.height, max(host.bounds.height, host.barItemCross), accuracy: 0.1)
         XCTAssertTrue(host.clipsToBounds)
         XCTAssertEqual(host.layer.cornerRadius, 22)
         host.updateMaterial(reduceTransparency: false)
         XCTAssertTrue(effectViews(in: host).first === blur)
         host.setVertical(true)
         XCTAssertEqual(host.preferredVisualSize, CGSize(width: 44, height: 72))
-        host.bounds.size = host.preferredVisualSize
         host.layoutIfNeeded()
         host.updateMaterial(reduceTransparency: false)
         XCTAssertEqual(effectViews(in: host).count, 1)
         let effect = try XCTUnwrap(effectViews(in: host).first?.effect)
         if #available(iOS 26.0, *) {
-            XCTAssertTrue(effect is UIGlassEffect)
+            XCTAssertEqual((effect as? UIGlassEffect)?.tintColor, .systemOrange)
             // 系统玻璃自己画出边缘高光，宿主不能再裁剪。
             XCTAssertFalse(host.clipsToBounds)
-            let surface = try XCTUnwrap(surface(in: host))
             XCTAssertFalse(surface.clipsToBounds)
         } else {
             XCTAssertTrue(effect is UIBlurEffect)
             XCTAssertTrue(host.clipsToBounds)
         }
+        let content = UIView()
+        surface.contentView.addSubview(content)
         for vertical in [true, false] {
             host.setVertical(vertical)
             host.updateMaterial(reduceTransparency: true)
-            XCTAssertTrue(effectViews(in: host).first?.effect == nil)
-            XCTAssertEqual(surface(in: host)?.backgroundColor, .clear)
-            XCTAssertEqual(host.clipsToBounds, true)
+            host.layoutIfNeeded()
+            XCTAssertFalse(surface.isHidden)
+            XCTAssertEqual(surface.resolution.requested, vertical ? .systemGlass : .systemDefault)
+            XCTAssertEqual(surface.resolution.resolved, .solid)
+            let effectView = try XCTUnwrap(effectViews(in: host).first)
+            mount.record("vertical=\(vertical) resolved=\(surface.resolution.resolved) effect=\(String(describing: effectView.effect)) fill=\(String(describing: surface.contentView.backgroundColor))")
+            XCTAssertNil(effectView.effect)
+            XCTAssertEqual(surface.contentView.backgroundColor, .secondarySystemBackground)
+            XCTAssertTrue(host.clipsToBounds)
+            XCTAssertTrue(content.superview === surface.contentView)
+            host.updateMaterial(reduceTransparency: false)
+            XCTAssertTrue(effectViews(in: host).first === effectView)
+            XCTAssertNotNil(effectView.effect)
+            XCTAssertTrue(content.superview === surface.contentView)
         }
         action.navButton?.normal.effect = .none
         action.navButton?.vertical?.effect = .none
         host.update(action: action, textStyle: .init()) {}
         for reduce in [true, false] {
             host.updateMaterial(reduceTransparency: reduce)
-            XCTAssertTrue(surface(in: host)?.isHidden ?? true)
+            XCTAssertTrue(surface.isHidden)
             XCTAssertEqual(host.backgroundColor, .clear)
         }
     }

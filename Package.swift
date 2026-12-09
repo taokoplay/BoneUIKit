@@ -16,10 +16,12 @@ let package = Package(
     products: [.library(name: "BoneUIKit", targets: ["BoneUIKit"])]
         + modules.map { .library(name: $0, targets: [$0]) },
     targets: [
+        .target(name: "BoneScrollSupport", path: "Sources/ScrollSupport"),
         .target(name: "BoneUIKit", dependencies: modules.map { .target(name: $0) }, path: "Sources/Exports")
     ] + components.map { component in
         .target(
             name: component.module,
+            dependencies: ["Shell", "Table"].contains(component.directory) ? [.target(name: "BoneScrollSupport")] : [],
             path: "Sources/\(component.directory)",
             resources: component.directory == "Slider" ? [.process("Resources")] : []
         )

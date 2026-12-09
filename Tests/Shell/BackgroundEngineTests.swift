@@ -73,16 +73,37 @@ final class BackgroundEngineTests: XCTestCase {
         resetCache()
         defer { ShellBackgroundCache.removeAll() }
         let url = try png()
-        let cancelled = expectation(description: "cleared request completes once with cancellation")
-        request(url) { result in
-            if case .success = result { XCTFail("The cleared request must not deliver an image") }
-            cancelled.fulfill()
+        let other = try png()
+        let ready = expectation(description: "replacement job completes")
+        var jobs: [ShellBackgroundCache.Job] = []
+        var replacement: ShellBackgroundCache.Job?
+        var cancelledClients: [Int] = []
+        for (client, resource) in [url, url, other].enumerated() {
+            let job = request(resource) { result in
+                guard case .failure = result else { return XCTFail("Cleared job delivered an image") }
+                XCTAssertTrue(jobs.allSatisfy { $0.wasCancelledByReset })
+                cancelledClients.append(client)
+                if cancelledClients.count == 1 {
+                    replacement = self.request(url) { result in
+                        if case .failure(let error) = result { XCTFail("Replacement failed: \(error)") }
+                        ready.fulfill()
+                    }
+                }
+            }
+            jobs.append(job)
         }
+        XCTAssertTrue(jobs[0] === jobs[1])
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 2)
         ShellBackgroundCache.removeAll()
+        XCTAssertEqual(cancelledClients.sorted(), [0, 1, 2])
+        let newJob = try XCTUnwrap(replacement)
+        XCTAssertFalse(newJob === jobs[0])
+        XCTAssertFalse(newJob.wasCancelledByReset)
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 1)
+        await fulfillment(of: [ready], timeout: 5)
+        XCTAssertEqual(cancelledClients.sorted(), [0, 1, 2])
         XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 0)
-        await fulfillment(of: [cancelled], timeout: 5)
-        _ = try await load(url)
-        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 2)
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 4)
         XCTAssertEqual(ShellBackgroundCache.statistics.cacheHitCount, 0)
         XCTAssertEqual(ShellBackgroundCache.statistics.decodeCount, 1)
     }
@@ -109,14 +130,40 @@ final class BackgroundEngineTests: XCTestCase {
         try Data("This is not an image".utf8).write(to: url)
         let failed = expectation(description: "damaged image fails asynchronously")
         let view = ShellBackgroundView(frame: CGRect(x: 0, y: 0, width: 100, height: 50))
-        view.onStatusChange = { status in if status.phase == .failed { failed.fulfill() } }
-        view.apply(ShellBackgroundConfiguration(source: .image(.file(url)), fallbackColor: .magenta))
-        await fulfillment(of: [failed], timeout: 5)
+        let video = ShellBackgroundView(frame: view.frame)
+        let config = ShellBackgroundConfiguration(source: .image(.file(url)), fallbackColor: .magenta)
+        let withPoster = ShellBackgroundConfiguration(source: .video(url), poster: .file(url))
+        let posterFailed = expectation(description: "paused video receives the same resource failure")
+        view.onStatusChange = { status in
+            if status.phase == .failed {
+                // The shared job has finished, but the poster subscriber is still awaiting delivery.
+                ShellBackgroundCache.removeAll()
+                video.apply(withPoster)
+                failed.fulfill()
+            }
+        }
+        video.onStatusChange = { status in
+            if status.detail?.contains("Poster failed:") == true { posterFailed.fulfill() }
+        }
+        view.apply(config)
+        video.apply(withPoster)
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 1)
+        await fulfillment(of: [failed, posterFailed], timeout: 5)
         XCTAssertEqual(view.status.phase, .failed)
         XCTAssertEqual(view.status.sourceKind, "image")
         XCTAssertFalse(view.status.detail?.isEmpty ?? true)
         XCTAssertTrue(view.backgroundColor?.isEqual(UIColor.magenta) == true)
         XCTAssertFalse(view.isPlaybackRunning)
+        let resourceDetail = try XCTUnwrap(view.status.detail).replacingOccurrences(of: "Image failed: ", with: "")
+        XCTAssertEqual(video.status.phase, .paused)
+        XCTAssertTrue(video.status.detail?.contains("Poster failed: \(resourceDetail)") == true)
+        let mainFailure = view.status, posterDiagnostic = video.status
+        view.apply(config)
+        video.apply(withPoster)
+        XCTAssertEqual(view.status, mainFailure)
+        XCTAssertEqual(video.status, posterDiagnostic)
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 2)
+        XCTAssertEqual(ShellBackgroundCache.statistics.decodeCount, 1)
         view.stopAndRelease()
     }
 
@@ -125,9 +172,13 @@ final class BackgroundEngineTests: XCTestCase {
         defer { ShellBackgroundCache.removeAll() }
         let url = try png(width: 320, height: 160)
         let view = ShellBackgroundView(frame: CGRect(x: 0, y: 0, width: 100, height: 50))
-        view.apply(ShellBackgroundConfiguration(source: .image(.file(url))))
+        let config = ShellBackgroundConfiguration(source: .image(.file(url)), poster: .file(url))
+        view.apply(config)
+        ShellBackgroundCache.removeAll()
+        view.apply(config)
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 4)
         view.apply(ShellBackgroundConfiguration(source: .color(.blue)))
-        // Join the old in-flight job so assertions occur after its view callback has been delivered.
+        // Join the retried job after both view subscriptions, so both stale callbacks have run.
         _ = try await load(url, targetSize: view.bounds.size, traits: view.traitCollection,
                            scale: view.traitCollection.displayScale > 0 ? view.traitCollection.displayScale : UIScreen.main.scale)
         XCTAssertEqual(view.configuration?.source, .color(.blue))
@@ -164,6 +215,148 @@ final class BackgroundEngineTests: XCTestCase {
         XCTAssertEqual(ShellBackgroundCache.statistics.decodeCount, 2)
         XCTAssertLessThanOrEqual(view.status.pixelSize.width, 2048)
         view.stopAndRelease()
+    }
+
+    func testClearedImageRetriesOnlyOnTheNextExplicitApply() async throws {
+        resetCache()
+        defer { ShellBackgroundCache.removeAll() }
+        let url = try png(width: 40, height: 40)
+        let config = ShellBackgroundConfiguration(source: .image(.file(url)), transitionDuration: 0)
+        let view = ShellBackgroundView(frame: CGRect(x: 0, y: 0, width: 36, height: 36))
+        let ready = expectation(description: "same image becomes ready without releasing the view")
+        view.onStatusChange = { status in if status.phase == .ready { ready.fulfill() } }
+        view.apply(config)
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 1)
+        ShellBackgroundCache.removeAll()
+        XCTAssertEqual(view.status.phase, .failed)
+        for _ in 0..<3 { view.setNeedsLayout(); view.layoutIfNeeded() }
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 1)
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 0)
+
+        view.apply(config)
+        XCTAssertEqual(view.status.phase, .loading)
+        view.apply(config)
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 2)
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 1)
+        await fulfillment(of: [ready], timeout: 5)
+        XCTAssertEqual(view.status.phase, .ready)
+        XCTAssertGreaterThan(view.status.pixelSize.width, 0)
+        XCTAssertEqual(ShellBackgroundCache.statistics.decodeCount, 1)
+        ShellBackgroundCache.removeAll()
+        view.apply(config)
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 2)
+    }
+
+    func testReapplyDuringMergedResetIgnoresOldImageAndVideoPosterCallbacks() async throws {
+        resetCache()
+        defer { ShellBackgroundCache.removeAll() }
+        let url = try png()
+        let frame = CGRect(x: 0, y: 0, width: 36, height: 36)
+        let first = ShellBackgroundView(frame: frame)
+        let image = ShellBackgroundView(frame: frame)
+        let video = ShellBackgroundView(frame: frame)
+        let config = ShellBackgroundConfiguration(source: .image(.file(url)), transitionDuration: 0)
+        let withPoster = ShellBackgroundConfiguration(source: .video(url), poster: .file(url))
+        first.apply(config)
+        image.apply(config)
+        video.apply(withPoster)
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 1)
+        let imageReady = expectation(description: "replacement image is ready")
+        let posterReady = expectation(description: "replacement video poster is visible")
+        first.onStatusChange = { status in
+            if status.phase == .failed {
+                // These two subscribers have not received their old cancellation callbacks yet.
+                image.apply(config)
+                video.apply(withPoster)
+            }
+        }
+        image.onStatusChange = { status in
+            XCTAssertNotEqual(status.phase, .failed)
+            if status.phase == .ready { imageReady.fulfill() }
+        }
+        video.onStatusChange = { status in
+            XCTAssertFalse(status.detail?.contains("Poster failed:") == true)
+            if status.pixelSize != .zero { posterReady.fulfill() }
+        }
+        ShellBackgroundCache.removeAll()
+        first.setNeedsLayout()
+        first.layoutIfNeeded()
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 5)
+        video.apply(withPoster)
+        XCTAssertEqual(image.status.phase, .loading)
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 5)
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 1)
+        await fulfillment(of: [imageReady, posterReady], timeout: 5)
+        XCTAssertEqual(first.status.phase, .failed)
+        XCTAssertEqual(image.status.phase, .ready)
+        XCTAssertEqual(video.status.phase, .paused)
+        XCTAssertFalse(video.isPlaybackRunning)
+        XCTAssertEqual(ShellBackgroundCache.statistics.decodeCount, 1)
+    }
+
+    func testExplicitVideoPosterRetryWaitsForNonemptyBounds() async throws {
+        resetCache()
+        defer { ShellBackgroundCache.removeAll() }
+        let url = try png()
+        let view = ShellBackgroundView(frame: CGRect(x: 0, y: 0, width: 36, height: 36))
+        let config = ShellBackgroundConfiguration(source: .video(url), poster: .file(url))
+        view.apply(config)
+        ShellBackgroundCache.removeAll()
+        XCTAssertEqual(view.status.phase, .paused)
+        XCTAssertTrue(view.status.detail?.contains("Poster failed:") == true)
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 1)
+
+        let size = view.bounds.size
+        view.bounds.size = .zero
+        view.apply(config)
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 1)
+        let ready = expectation(description: "next usable layout starts the authorized poster retry")
+        view.onStatusChange = { status in if status.pixelSize != .zero { ready.fulfill() } }
+        view.bounds.size = size
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 1)
+        view.apply(config)
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 2)
+        await fulfillment(of: [ready], timeout: 5)
+        XCTAssertEqual(view.status.phase, .paused)
+        XCTAssertFalse(view.status.detail?.contains("Poster failed:") == true)
+    }
+
+    func testReapplyRetriesOnlyThePendingResourceWhenImageAndPosterLoadSeparately() async throws {
+        resetCache()
+        defer { ShellBackgroundCache.removeAll() }
+        let image = try png(), poster = try png()
+        let view = ShellBackgroundView(frame: CGRect(x: 0, y: 0, width: 36, height: 36))
+        let config = ShellBackgroundConfiguration(source: .image(.file(image)), poster: .file(poster))
+        let ready = expectation(description: "both image views have their resources")
+        var didClear = false
+        view.onStatusChange = { [weak view] status in
+            guard let view = view, !didClear, status.pixelSize != .zero else { return }
+            didClear = true
+            // Either resource can finish first. Its job is already complete while the other is in flight.
+            let remaining = status.phase == .ready ? poster : image
+            XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 1)
+            ShellBackgroundCache.removeAll()
+            view.apply(config)
+            XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 3)
+
+            let traitScale = view.traitCollection.displayScale
+            ShellBackgroundCache.load(.file(remaining), targetSize: view.bounds.size,
+                                      scale: traitScale > 0 ? traitScale : UIScreen.main.scale,
+                                      traits: view.traitCollection, animated: false) { result in
+                if case .failure(let error) = result { XCTFail("Pending resource failed: \(error)") }
+                ready.fulfill()
+            }
+        }
+        view.apply(config)
+        XCTAssertEqual(ShellBackgroundCache.statistics.inFlightCount, 2)
+        await fulfillment(of: [ready], timeout: 5)
+        XCTAssertEqual(view.status.phase, .ready)
+        XCTAssertEqual(view.subviews.compactMap { ($0 as? UIImageView)?.image }.count, 2)
+        XCTAssertEqual(ShellBackgroundCache.statistics.requestCount, 4)
     }
 
     func testGIFPrefetchPreparesTimingAndFirstFrameWithoutPlayback() async throws {
@@ -234,7 +427,8 @@ final class BackgroundEngineTests: XCTestCase {
         ShellBackgroundCache.resetStatistics()
     }
 
-    private func request(_ url: URL, completion: @escaping ShellBackgroundCache.Completion) {
+    @discardableResult
+    private func request(_ url: URL, completion: @escaping ShellBackgroundCache.Completion) -> ShellBackgroundCache.Job {
         ShellBackgroundCache.load(.file(url), targetSize: CGSize(width: 64, height: 32), scale: 1,
                                   traits: UITraitCollection(userInterfaceStyle: .light), animated: false,
                                   completion: completion)

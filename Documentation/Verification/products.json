@@ -1,5 +1,6 @@
 {
   "BoneUIKit": [
+    "BoneScrollSupport",
     "BoneShellKit",
     "BoneSliderKit",
     "BoneTableKit",
@@ -8,9 +9,11 @@
     "BoneZoomImageKit"
   ],
   "BoneShellKit": [
+    "BoneScrollSupport",
     "BoneShellKit"
   ],
   "BoneTableKit": [
+    "BoneScrollSupport",
     "BoneTableKit"
   ],
   "BoneTabsKit": [

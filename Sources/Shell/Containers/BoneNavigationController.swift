@@ -11,8 +11,10 @@ open class BoneNavigationController: UINavigationController {
     ///
     /// SDK 没有自绘胶囊导航栏，因此 iOS 26 以下的胶囊请求会回退为经典导航栏。
     public var resolvedBarPresentation: ShellBarPresentation {
-        let requested = ShellBarBackgroundHost.topScreen(in: topViewController)?.screenConfiguration.barPresentation
+        let page = ShellBarBackgroundHost.topScreen(in: topViewController)
+        let requested = page?.screenConfiguration.barPresentation
             ?? barPresentation ?? (tabBarController as? BoneTabBarController)?.barPresentation ?? .system
+        if #unavailable(iOS 26.0), page?.effectiveNavigationStyle.titleAlignment == .leading { return .classic }
         switch ShellBarRendering.navigation(requested, supportsNativeCapsule: ShellBarPresentation.supportsNativeCapsule) {
         case .classic: return .classic
         case .capsule: return .capsule
@@ -53,6 +55,8 @@ open class BoneNavigationController: UINavigationController {
         guard isViewLoaded, !updatingBarPresentation else { return }
         updatingBarPresentation = true
         defer { updatingBarPresentation = false }
+        let page = ShellBarBackgroundHost.topScreen(in: topViewController)
+        page?.refreshNavigationBarLayoutStyle()
         if resolvedBarPresentation == .classic {
             if originalNavigationBarAlpha == nil {
                 originalNavigationBarAlpha = navigationBar.alpha
@@ -65,7 +69,6 @@ open class BoneNavigationController: UINavigationController {
             }
             suppressNativeNavigationBar()
             navigationBar.accessibilityElementsHidden = true
-            let page = ShellBarBackgroundHost.topScreen(in: topViewController)
             let configuration = page?.screenConfiguration.navigation
             let background = configuration?.background ?? backgroundConfiguration
             let media = page?.usesUnifiedBackground == true || (background.map { !$0.source.isEmpty } ?? false)
@@ -75,7 +78,7 @@ open class BoneNavigationController: UINavigationController {
                 subtitle: configuration?.subtitle, largeTitle: configuration?.usesLargeTitle ?? false,
                 showsBack: viewControllers.count > 1 && item?.hidesBackButton != true,
                 leadingItems: item?.leftBarButtonItems ?? [], trailingItems: item?.rightBarButtonItems ?? [],
-                style: configuration?.style ?? navigationStyle, material: configuration?.material ?? .automatic,
+                style: page?.effectiveNavigationStyle ?? navigationStyle, material: configuration?.material ?? .automatic,
                 showsMediaBackground: media, customTitleView: page?.customTitleForClassicBar())
             layoutClassicNavigationBar()
         } else {
@@ -94,7 +97,7 @@ open class BoneNavigationController: UINavigationController {
             classicNavigationBar?.removeFromSuperview()
             for inset in classicNavigationInsets.values { inset.restore() }
             classicNavigationInsets.removeAll()
-            ShellBarBackgroundHost.topScreen(in: topViewController)?.installNativeCustomTitle()
+            page?.installNativeCustomTitle()
         }
         if #available(iOS 27.1, *) { setNeedsUpdateOfVerticalBarConfiguration() }
     }
@@ -185,7 +188,7 @@ open class BoneNavigationController: UINavigationController {
         return host
     }
 
-    /// 导航栏标题和按钮的文字样式。
+    /// 导航栏的默认样式，包括 Shell 页面的标题对齐和分隔线。
     public var navigationStyle = ShellNavigationStyle() {
         didSet { refreshCurrentBackground() }
     }
@@ -257,6 +260,15 @@ open class BoneNavigationController: UINavigationController {
         layoutClassicNavigationBar()
         backgroundHost?.layout(in: backgroundNavigationSurface)
         shellUnifiedBackgroundHost?.layout()
+    }
+
+    /// 导航栏显隐变化后同步主滚动视图的顶部效果。
+    open override func setNavigationBarHidden(_ hidden: Bool, animated: Bool) {
+        let changed = isNavigationBarHidden != hidden
+        super.setNavigationBarHidden(hidden, animated: animated)
+        if #available(iOS 26.0, *), isViewLoaded, changed {
+            ShellBarBackgroundHost.topScreen(in: topViewController)?.refreshNavigationBarLayoutStyle()
+        }
     }
 
     /// 推入页面前预取其背景资源并刷新当前背景。

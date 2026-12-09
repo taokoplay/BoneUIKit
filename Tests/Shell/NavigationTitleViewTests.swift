@@ -287,6 +287,87 @@ final class NavigationTitleViewTests: XCTestCase {
         XCTAssertTrue(replacement.isDescendant(of: bar))
     }
 
+    func testSharedNavigationStyleAlignsTitlesAndRestoresPageOverrides() throws {
+        let page = NavigationTitleFixture()
+        page.navigationStyle = .init(title: .init(size: 20, scalesWithDynamicType: false))
+        let navigation = show(page, presentation: .system)
+        if #available(iOS 26.0, *) { page.navigationItem.style = .editor }
+        navigation.navigationStyle = .init(titleAlignment: .leading, hidesSeparator: true)
+        settle(navigation)
+
+        let bar: UIView
+        if #available(iOS 26.0, *) {
+            XCTAssertEqual(navigation.resolvedBarPresentation, .system)
+            XCTAssertEqual(page.navigationItem.style, .browser)
+            bar = navigation.navigationBar
+            for appearance in [page.navigationItem.standardAppearance, page.navigationItem.scrollEdgeAppearance,
+                               page.navigationItem.compactAppearance, page.navigationItem.compactScrollEdgeAppearance] {
+                let appearance = try XCTUnwrap(appearance)
+                XCTAssertEqual(appearance.shadowColor?.cgColor.alpha ?? 0, 0)
+                XCTAssertNil(appearance.shadowImage)
+            }
+        } else {
+            bar = try XCTUnwrap(navigation.classicNavigationBarView)
+            let line = try XCTUnwrap(findView(in: bar) { $0.backgroundColor == .separator })
+            XCTAssertTrue(line.isHidden)
+        }
+        let label = try XCTUnwrap(findView(in: bar) { ($0 as? UILabel)?.text == "Semantic title" } as? UILabel)
+        XCTAssertEqual(label.font.pointSize, 20, accuracy: 0.5)
+        XCTAssertLessThan(label.convert(label.bounds, to: bar).minX, 36)
+
+        let titleButton = makeButton("Choose a source")
+        let menu = titleButton.menu
+        page.customTitle = titleButton
+        page.refreshScreenConfiguration()
+        settle(navigation)
+        XCTAssertTrue(titleButton.isDescendant(of: bar))
+        XCTAssertLessThan(titleButton.convert(titleButton.bounds, to: bar).minX, 36)
+        XCTAssertTrue(titleButton.menu === menu)
+
+        page.navigationStyle = .init(titleAlignment: .system, hidesSeparator: false)
+        page.refreshScreenConfiguration()
+        settle(navigation)
+        XCTAssertEqual(navigation.resolvedBarPresentation, .system)
+        if #available(iOS 26.0, *) { XCTAssertEqual(page.navigationItem.style, .editor) }
+        XCTAssertNil(page.navigationItem.standardAppearance)
+        XCTAssertTrue(titleButton.isDescendant(of: navigation.navigationBar))
+        XCTAssertTrue(titleButton.menu === menu)
+    }
+
+    func testHiddenSeparatorRestoresTopEdgeOnBarVisibilityAndScrollViewChanges() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("顶部滚动效果从 iOS 26 起可用") }
+        let page = NavigationTitleFixture()
+        let navigation = show(page, presentation: .system)
+        let original = UIScrollView()
+        let replacement = UIScrollView()
+        page.contentView.addSubview(original)
+        page.contentView.addSubview(replacement)
+        replacement.topEdgeEffect.isHidden = true
+        page.registerPrimaryScrollView(original)
+        navigation.navigationStyle.hidesSeparator = true
+        XCTAssertTrue(original.topEdgeEffect.isHidden)
+        XCTAssertFalse(original.bottomEdgeEffect.isHidden)
+
+        navigation.setNavigationBarHidden(true, animated: false)
+        XCTAssertFalse(original.topEdgeEffect.isHidden)
+        navigation.setNavigationBarHidden(false, animated: false)
+        XCTAssertTrue(original.topEdgeEffect.isHidden)
+
+        page.registerPrimaryScrollView(replacement)
+        XCTAssertFalse(original.topEdgeEffect.isHidden)
+        navigation.navigationStyle.hidesSeparator = false
+        XCTAssertTrue(replacement.topEdgeEffect.isHidden)
+        XCTAssertFalse(replacement.bottomEdgeEffect.isHidden)
+    }
+
+    private func findView(in view: UIView, matching predicate: (UIView) -> Bool) -> UIView? {
+        if predicate(view) { return view }
+        for subview in view.subviews {
+            if let match = findView(in: subview, matching: predicate) { return match }
+        }
+        return nil
+    }
+
     private func makeButton(_ title: String) -> UIButton {
         let button = UIButton(type: .system)
         button.setTitle(title, for: .normal)
@@ -334,12 +415,14 @@ private final class NavigationTitleFixture: BoneViewController {
     var customTitle: UIView?
     var usesLargeTitle = false
     var trailingModules: [NavigationModule] = []
+    var navigationStyle: ShellNavigationStyle?
 
     override func configureScreen(_ screen: inout ScreenConfiguration) {
         screen.navigation.title = "Semantic title"
         screen.navigation.subtitle = "Standard subtitle"
         screen.navigation.usesLargeTitle = usesLargeTitle
         screen.navigation.titleView = customTitle
+        screen.navigation.style = navigationStyle
         screen.navigation.trailingModules = trailingModules
     }
 }

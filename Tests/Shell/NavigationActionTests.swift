@@ -45,20 +45,46 @@ final class NavigationActionTests: XCTestCase {
         XCTAssertEqual(items(page).first { $0.accessibilityIdentifier == "action.done" }?.style, .done)
         XCTAssertEqual(Set(page.visibleActionIDs + page.overflowActionIDs), ["other", "done"])
     }
-    func testAlwaysVisibilityBypassesClassicWidthBudget() throws {
+    func testAlwaysVisibilityBypassesClassicWidthBudget() async throws {
         let page = ActionFixture()
+        page.presentation = .classic
+        var calls: [String] = []
         page.trailing = [
-            NavigationAction(id: "ordinary", title: "普通动作", symbol: "star", priority: Int.max) {},
-            NavigationAction(id: "required", title: "必须一直显示", visibility: .always) {}
+            NavigationAction(id: "ordinary", title: "普通动作", symbol: "star", priority: Int.max) { calls.append("ordinary") },
+            NavigationAction(id: "required", title: "必须一直显示", visibility: .always) { calls.append("required") }
         ]
-        host(page, presentation: .classic)
-        page.view.bounds.size = CGSize(width: 320, height: 600)
-        page.refreshScreenConfiguration()
-
+        let root = ActionFixture()
+        root.presentation = .classic
+        root.trailing = page.trailing
+        let nav = BoneNavigationController(rootViewController: root)
+        nav.barPresentation = .classic
+        let mount = try await MountedShellNavigation(nav, width: 320)
+        defer { mount.unmount() }
+        await mount.layout()
+        // 同宽根页没有返回键，另一侧的空位足以同时显示这两个动作。
+        XCTAssertEqual(root.visibleActionIDs, ["ordinary", "required"])
+        XCTAssertTrue(root.overflowActionIDs.isEmpty)
+        nav.pushViewController(page, animated: false)
+        await mount.layout()
         XCTAssertFalse(page.usesSystemNavigationActionLayout)
         XCTAssertEqual(page.visibleActionIDs, ["required"])
         XCTAssertEqual(page.overflowActionIDs, ["ordinary"])
-        XCTAssertNotNil(items(page).first { $0.accessibilityIdentifier == "action.required" })
+        let bar = try XCTUnwrap(nav.classicNavigationBarView)
+        let required = try XCTUnwrap(bar.subviews.first { $0.accessibilityIdentifier == "action.required" })
+        let more = try XCTUnwrap(bar.subviews.first { $0.accessibilityIdentifier == "shell.overflow" } as? UIButton)
+        let hit = try mount.hitButton(atCenterOf: required)
+        XCTAssertTrue(hit === required)
+        hit.sendActions(for: .touchUpInside)
+        trigger(try XCTUnwrap(more.menu?.children.first as? UIAction))
+        XCTAssertEqual(calls, ["required", "ordinary"])
+        mount.record("width=\(bar.bounds.width) required=\(required.frame) more=\(more.frame) calls=\(calls)")
+
+        // 同一页、同一槽宽，仅撤销 always，普通优先级排序就会把较宽的文字动作移进菜单。
+        page.trailing[1].visibility = .automatic
+        page.refreshScreenConfiguration()
+        await mount.layout()
+        XCTAssertEqual(page.visibleActionIDs, ["ordinary"])
+        XCTAssertEqual(page.overflowActionIDs, ["required"])
     }
 
     func testAlwaysVisibilityPinsTrailingActionInNativeLayout() throws {
@@ -89,6 +115,27 @@ final class NavigationActionTests: XCTestCase {
         XCTAssertEqual(pinnedItem.visibilityPriority.rawValue, Int.max)
     }
 
+
+    func testDuplicateIDsKeepFirstDeclarationAcrossRolesAndAtomicGroups() throws {
+        var navigation = NavigationConfiguration()
+        let confirm = NavigationAction(id: "confirm", title: "首项", role: .confirmation) {}
+        let grouped = NavigationAction(id: "grouped", title: "组内取消", role: .cancellation) {}
+        let cancel = NavigationAction(id: "cancel", title: "取消", role: .cancellation) {}
+        let duplicate = NavigationAction(id: "confirm", title: "重复", role: .cancellation) {}
+        navigation.leadingModules = [.button(confirm)]
+        navigation.trailingModules = [
+            .group(.init(id: "group", actions: [duplicate, grouped, grouped], itemSpacing: 9)),
+            .button(cancel), .button(duplicate), .group(.init(id: "empty", actions: [grouped]))
+        ]
+        let resolved = navigation.resolvedModules()
+        XCTAssertEqual(resolved.actions.map(\.id), ["confirm", "grouped", "cancel"])
+        XCTAssertEqual(resolved.leading.flatMap(\.actions).map(\.id), ["cancel"])
+        XCTAssertEqual(resolved.trailing.flatMap(\.actions).map(\.title), ["首项", "组内取消"])
+        XCTAssertEqual(resolved.trailing.count, 2)
+        guard case let .group(group) = resolved.trailing.last else { return XCTFail("应保留显式组") }
+        XCTAssertEqual(group.id, "group")
+        XCTAssertEqual(group.itemSpacing, 9)
+    }
 
     func testSystemLayoutSubmitsEveryUniqueActionWithoutHorizontalPruning() throws {
         guard #available(iOS 27.0, *) else { throw XCTSkip("System action layout requires iOS 27") }

@@ -73,10 +73,11 @@ public enum ShellBackgroundCache {
     private static var memoryObserver: NSObjectProtocol?
     typealias Completion = (Result<ShellBackgroundPreparedImage, Error>) -> Void
 
-    @MainActor private final class Job {
-        var completions: [Completion]
-        var download: ShellBackgroundImageDownload?
-        init(_ completion: @escaping Completion) { completions = [completion] }
+    @MainActor final class Job {
+        fileprivate(set) var wasCancelledByReset = false
+        fileprivate var completions: [Completion]
+        fileprivate var download: ShellBackgroundImageDownload?
+        fileprivate init(_ completion: @escaping Completion) { completions = [completion] }
     }
 
     /// 预先加载配置中的主背景和海报资源。
@@ -104,13 +105,16 @@ public enum ShellBackgroundCache {
         storage.removeAllObjects()
         let cancelled = Array(jobs.values)
         jobs.removeAll()
+        // A subscriber can reapply any view from its callback, even before that view is notified.
+        for job in cancelled { job.wasCancelledByReset = true }
         for job in cancelled {
             job.download?.cancel()
             job.download = nil
-            for completion in job.completions {
+            let callbacks = job.completions
+            job.completions.removeAll()
+            for completion in callbacks {
                 completion(.failure(ShellBackgroundImageError("Image request cancelled after cache reset.")))
             }
-            job.completions.removeAll()
         }
     }
 
@@ -129,8 +133,9 @@ public enum ShellBackgroundCache {
         return "\(traits.userInterfaceStyle.rawValue):\(traits.accessibilityContrast.rawValue):\(traits.displayGamut.rawValue):\(traits.legibilityWeight.rawValue)"
     }
 
+    @discardableResult
     static func load(_ resource: ShellBackgroundResource, targetSize: CGSize, scale: CGFloat,
-                     traits: UITraitCollection?, animated: Bool, completion: @escaping Completion) {
+                     traits: UITraitCollection?, animated: Bool, completion: @escaping Completion) -> Job {
         if memoryObserver == nil {
             memoryObserver = NotificationCenter.default.addObserver(
                 forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
@@ -140,7 +145,7 @@ public enum ShellBackgroundCache {
         let traits = traits ?? UIScreen.main.traitCollection
         let bucket = pixelBucket(targetSize: targetSize, scale: scale, animated: animated)
         let key = identity(resource) + "|\(bucket)|\(animated)|" + appearanceKey(traits)
-        if let job = jobs[key] { job.completions.append(completion); return }
+        if let job = jobs[key] { job.completions.append(completion); return job }
         let job = Job(completion)
         jobs[key] = job
         // Resolve file metadata off the main thread before consulting the memory cache.
@@ -162,6 +167,7 @@ public enum ShellBackgroundCache {
                 }
             }
         }
+        return job
     }
 
     private static func identity(_ resource: ShellBackgroundResource) -> String {

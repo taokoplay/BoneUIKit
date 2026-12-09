@@ -86,6 +86,13 @@ public final class ShellGlassView: UIView {
         switch resolution.resolved {
         case .solid:
             effectView.effect = nil
+            if #available(iOS 26.0, *), effectView.effect is UIGlassEffect {
+                // 部分系统在置空后仍保留玻璃。切回普通效果后再清空，保留 contentView 及其内容。
+                UIView.performWithoutAnimation {
+                    effectView.effect = UIBlurEffect(style: .systemMaterial)
+                    effectView.effect = nil
+                }
+            }
             effectView.backgroundColor = .secondarySystemBackground
             contentView.backgroundColor = .secondarySystemBackground
         case .systemGlass:

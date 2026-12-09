@@ -34,7 +34,10 @@ def main():
     assert set(products) == modules | {'BoneUIKit'}
     assert all(products[name] == [name] for name in products)
     expected_targets = {name: {name} for name in modules}
-    expected_targets['BoneUIKit'] = {'BoneUIKit', *modules}
+    for name in ('BoneShellKit', 'BoneTableKit'):
+        expected_targets[name].add('BoneScrollSupport')
+    expected_targets['BoneUIKit'] = {'BoneUIKit', 'BoneScrollSupport', *modules}
+    package_targets = {target['name'] for target in manifest['targets']}
     fixture = Path(__file__).resolve().parent / 'Fixtures' / 'UnifiedConsumer.swift'
     unified_source = fixture.read_text()
     assert re.findall(r'^import (\w+)$', unified_source, re.M) == ['BoneUIKit']
@@ -60,7 +63,7 @@ def main():
             status = subprocess.run(['xcodebuild', '-scheme', scheme, '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(output/'Build'), '-jobs', '4', 'ARCHS=arm64', 'CODE_SIGNING_ALLOWED=NO', 'build'], cwd=consumer, stdout=sink, stderr=subprocess.STDOUT).returncode
         text = log.read_text(errors='replace')
         graph = re.findall(r"^    Target '([^']+)' in project '([^']+)'", text, re.M)
-        observed = sorted({target for target, project in graph if project == 'BoneUIKit' and target in expected_targets})
+        observed = sorted({target for target, project in graph if project == 'BoneUIKit' and target in package_targets})
         includes_popover = any(project == 'BonePopoverKit' for _, project in graph)
         if status or '** BUILD SUCCEEDED **' not in text or set(observed) != expected or includes_popover:
             raise SystemExit(f'{scheme} 依赖或构建失败 {observed}，详见 {log}\n' + '\n'.join(line[:900] for line in text.splitlines() if 'error:' in line)[:2400])

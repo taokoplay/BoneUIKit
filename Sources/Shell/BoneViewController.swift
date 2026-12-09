@@ -1,4 +1,5 @@
 import UIKit
+import BoneScrollSupport
 
 /// Shell 页面控制器基类，负责页面配置、内容容器、背景和导航动作。
 @MainActor
@@ -59,10 +60,10 @@ open class BoneViewController: UIViewController {
     private var normalizingModuleSpacing = false
 
     private var moduleSpacingNormalizationScheduled = false
-    private var originalBottomEdgeEffectHidden: Bool?
     private let bottomContentFade = ShellScrollBottomFade()
     private var subtitleTitleView: ShellSubtitleTitleView?
     private var customNavigationTitle: ShellNavigationTitleHost?
+    private var originalNavigationItemStyle: Int?
 
     @MainActor private final class NavigationActionState {
         var action: NavigationAction
@@ -171,6 +172,9 @@ open class BoneViewController: UIViewController {
     open override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         displayedUnifiedBackgroundHost?.finishDisplaying(self)
+        if #available(iOS 26.0, *), let primaryScrollView, navigationController?.topViewController !== self {
+            ScrollEdgePolicy.top.setSuppressed(false, on: primaryScrollView, by: self)
+        }
     }
 
     /// 页面子视图布局完成后同步键盘、导航动作和背景位置。
@@ -323,10 +327,10 @@ open class BoneViewController: UIViewController {
     /// 注册页面主要滚动视图，使 SDK 能处理浮动标签栏和底部安全区。
     /// - Parameter scrollView: 页面承担主要滚动内容的滚动视图。
     public func registerPrimaryScrollView(_ scrollView: UIScrollView) {
-        if #available(iOS 26.0, *), let hidden = originalBottomEdgeEffectHidden {
-            primaryScrollView?.bottomEdgeEffect.isHidden = hidden
+        if #available(iOS 26.0, *), let previous = primaryScrollView, previous !== scrollView {
+            ScrollEdgePolicy.bottom.setSuppressed(false, on: previous, by: self)
+            ScrollEdgePolicy.top.setSuppressed(false, on: previous, by: self)
         }
-        originalBottomEdgeEffectHidden = nil
         primaryScrollView = scrollView
         if isViewLoaded { updateContentLayout() }
     }
@@ -477,15 +481,8 @@ open class BoneViewController: UIViewController {
         }
         if isViewLoaded { setContentScrollView(scrollView, for: .all) }
         if #available(iOS 26.0, *) {
-            if scrollsUnderFloatingTabBar {
-                if originalBottomEdgeEffectHidden == nil {
-                    originalBottomEdgeEffectHidden = scrollView.bottomEdgeEffect.isHidden
-                }
-                scrollView.bottomEdgeEffect.isHidden = true
-            } else if let hidden = originalBottomEdgeEffectHidden {
-                scrollView.bottomEdgeEffect.isHidden = hidden
-                originalBottomEdgeEffectHidden = nil
-            }
+            ScrollEdgePolicy.bottom.setSuppressed(scrollsUnderFloatingTabBar, on: scrollView, by: self)
+            updateNavigationScrollEdgeEffect(style: effectiveNavigationStyle)
         }
         updateBottomContentFade()
     }
@@ -498,16 +495,45 @@ open class BoneViewController: UIViewController {
         bottomContentFade.update(in: contentView, height: height)
     }
 
-    private var effectiveNavigationStyle: ShellNavigationStyle {
-        screenConfiguration.navigation.style
-            ?? (navigationController as? BoneNavigationController)?.navigationStyle
-            ?? ShellNavigationStyle()
+    internal var effectiveNavigationStyle: ShellNavigationStyle {
+        let inherited = (navigationController as? BoneNavigationController)?.navigationStyle ?? ShellNavigationStyle()
+        return screenConfiguration.navigation.style?.inheritingLayout(from: inherited) ?? inherited
+    }
+
+    private func updateNavigationScrollEdgeEffect(style: ShellNavigationStyle) {
+        guard #available(iOS 26.0, *), let primaryScrollView else { return }
+        let showsNativeBar = navigationController?.topViewController === self
+            && navigationController?.isNavigationBarHidden == false && resolvedBarPresentation != .classic
+        ScrollEdgePolicy.top.setSuppressed(showsNativeBar && style.hidesSeparator == true, on: primaryScrollView, by: self)
+    }
+
+    internal func updateNativeNavigationTitleAlignment() {
+        guard #available(iOS 26.0, *) else { return }
+        let item = navigationItem
+        if effectiveNavigationStyle.titleAlignment == .leading && resolvedBarPresentation != .classic {
+            if item.style != .browser {
+                originalNavigationItemStyle = item.style.rawValue
+                item.style = .browser
+            }
+        } else if let originalNavigationItemStyle {
+            self.originalNavigationItemStyle = nil
+            if item.style == .browser, let original = UINavigationItem.ItemStyle(rawValue: originalNavigationItemStyle) {
+                item.style = original
+            }
+        }
+    }
+
+    internal func refreshNavigationBarLayoutStyle() {
+        updateNativeNavigationTitleAlignment()
+        updateNavigationScrollEdgeEffect(style: effectiveNavigationStyle)
     }
 
     private func applyNavigationConfiguration() {
         let configuration = screenConfiguration.navigation
         let style = effectiveNavigationStyle
         navigationItem.title = configuration.title
+        updateNativeNavigationTitleAlignment()
+        updateNavigationScrollEdgeEffect(style: style)
         if customNavigationTitle?.content !== configuration.titleView {
             if let previous = customNavigationTitle {
                 if navigationItem.titleView === previous { navigationItem.titleView = nil }
@@ -529,6 +555,14 @@ open class BoneViewController: UIViewController {
         navigationItem.largeTitleDisplayMode = usesLargeTitle ? .always : .never
         navigationItem.leftItemsSupplementBackButton = true
         if usesLargeTitle { navigationController?.navigationBar.prefersLargeTitles = true }
+        let alignsInlineTitle = style.titleAlignment == .leading && resolvedBarPresentation != .classic
+        let usesSubtitleView: Bool
+        if #available(iOS 26.0, *) {
+            // UIKit 可将带副标题的标准内联标题居中，即使导航项采用 .browser。
+            usesSubtitleView = alignsInlineTitle
+        } else {
+            usesSubtitleView = true
+        }
         if let customNavigationTitle {
             customNavigationTitle.updatePreferredWidth()
             subtitleTitleView = nil
@@ -538,32 +572,37 @@ open class BoneViewController: UIViewController {
             } else {
                 installNativeCustomTitle()
             }
-        } else if #available(iOS 26.0, *) {
-            navigationItem.titleView = nil
-            subtitleTitleView = nil
-            navigationItem.subtitle = configuration.subtitle
-        } else if let subtitle = configuration.subtitle, !subtitle.isEmpty {
-            let titleView = ShellSubtitleTitleView(title: configuration.title, subtitle: subtitle, style: style, traits: traitCollection)
+        } else if usesSubtitleView, let subtitle = configuration.subtitle, !subtitle.isEmpty {
+            if #available(iOS 26.0, *) { navigationItem.subtitle = usesLargeTitle ? subtitle : nil }
+            let titleView = ShellSubtitleTitleView(title: configuration.title, subtitle: subtitle,
+                style: style, traits: traitCollection, alignsToLeading: alignsInlineTitle)
             subtitleTitleView = titleView
             navigationItem.titleView = titleView
         } else {
             subtitleTitleView = nil
             navigationItem.titleView = nil
+            if #available(iOS 26.0, *) { navigationItem.subtitle = configuration.subtitle }
         }
         let material = ShellMaterials.currentResolution(for: configuration.material).resolved
         let bar = navigationController?.navigationBar
         let background = configuration.background ?? (navigationController as? BoneNavigationController)?.backgroundConfiguration
         let hasMedia = usesUnifiedBackground || (background.map { !$0.source.isEmpty } ?? false)
-        func appearance(_ base: UINavigationBarAppearance?, scrollEdge: Bool = false) -> UINavigationBarAppearance? {
-            ShellBarStyling.navigationAppearance(base: base, fallback: bar?.standardAppearance,
-                scrollEdge: scrollEdge, style: style, material: material,
+        let standard = bar?.standardAppearance
+        let compact = bar?.compactAppearance
+        let scrollEdge = bar?.scrollEdgeAppearance
+        func appearance(_ base: UINavigationBarAppearance?, fallback: UINavigationBarAppearance? = nil,
+                        isScrollEdge: Bool = false) -> UINavigationBarAppearance? {
+            ShellBarStyling.navigationAppearance(base: base, fallback: fallback ?? standard,
+                scrollEdge: isScrollEdge, style: style, material: material,
                 mediaBackground: hasMedia, traits: traitCollection)
         }
         // Per-item attributes follow native navigation transitions and pop restoration.
-        navigationItem.standardAppearance = appearance(bar?.standardAppearance)
-        navigationItem.scrollEdgeAppearance = appearance(bar?.scrollEdgeAppearance, scrollEdge: true)
-        navigationItem.compactAppearance = appearance(bar?.compactAppearance)
-        navigationItem.compactScrollEdgeAppearance = appearance(bar?.compactScrollEdgeAppearance, scrollEdge: true)
+        navigationItem.standardAppearance = appearance(standard)
+        navigationItem.scrollEdgeAppearance = appearance(scrollEdge, isScrollEdge: true)
+        navigationItem.compactAppearance = appearance(compact)
+        let compactEdge = bar?.compactScrollEdgeAppearance ?? (style.hidesSeparator == true ? scrollEdge : nil)
+        navigationItem.compactScrollEdgeAppearance = appearance(compactEdge,
+            fallback: style.hidesSeparator == true ? compact : nil, isScrollEdge: true)
         if let navigation = navigationController as? BoneNavigationController, navigation.topViewController === self {
             navigation.applyShellButtonTint(style.buttons.color)
         }
@@ -621,7 +660,8 @@ open class BoneViewController: UIViewController {
             rightInset: view.safeAreaInsets.right,
             backTitle: backTitle,
             textSize: titleFont.pointSize,
-            systemLayout: systemLayout
+            systemLayout: systemLayout,
+            reversesTrailingItems: reversesTrailingItems
         )
         // 原生布局只在声明或样式刷新时更新，尺寸变化由 UIKit 处理，保留菜单来源。
         if systemLayout && lastActionLayoutKey?.systemLayout == true {
@@ -630,11 +670,8 @@ open class BoneViewController: UIViewController {
         }
         guard key != lastActionLayoutKey else { return }
         lastActionLayoutKey = key
-        let leadingModules = configuration.leadingModules
-        let trailingModules = configuration.trailingModules
-        let allActions = ShellActionLayout.uniqueActions(
-            (leadingModules + trailingModules).flatMap(\.actions)
-        )
+        let modules = configuration.resolvedModules()
+        let allActions = modules.actions
         let activeIDs = Set(allActions.map(\.id))
         for (id, state) in navigationActionStates where !activeIDs.contains(id) {
             state.button?.unmount()
@@ -645,8 +682,8 @@ open class BoneViewController: UIViewController {
         navigationActionStates = navigationActionStates.filter { activeIDs.contains($0.key) }
         for action in allActions { actionState(for: action).action = action }
 
-        let leadingRuns = ShellNavButtonRun.collect(leadingModules, moduleSpacing: configuration.moduleSpacing)
-        let trailingRuns = ShellNavButtonRun.collect(trailingModules, moduleSpacing: configuration.moduleSpacing)
+        let leadingRuns = ShellNavButtonRun.collect(modules.leading, moduleSpacing: configuration.moduleSpacing)
+        let trailingRuns = ShellNavButtonRun.collect(modules.trailing, moduleSpacing: configuration.moduleSpacing)
         prepareNavButtons(leadingRuns + trailingRuns)
         let material = ShellMaterials.currentResolution(for: configuration.material).resolved
         if #available(iOS 27.0, *), systemLayout {
@@ -665,37 +702,37 @@ open class BoneViewController: UIViewController {
             ((configuration.subtitle ?? "") as NSString).size(withAttributes: [.font: subtitleFont]).width
         )
         let preferredTitleBudget = min(max(88, titleWidth), usableWidth * 0.45)
-        // Shorten the title before displacing a primary trailing action. When other
-        // actions overflow, reserve both its touch target and the menu's target.
-        let primaryWidth = trailingRuns.map(\.first).filter { $0.priority > 0 || $0.role == .confirmation }.map(navigationActionWidth).max()
-        let primaryReserve: CGFloat = primaryWidth.map { $0 + (allActions.count > 1 ? 44 : 0) } ?? 0
-        // 根页只有 trailing 模块时，整份动作空间都分给右侧，只需预留一次。
-        let hasLeadingControls = backTitle != nil || !leadingRuns.isEmpty
-        let reservedActionWidth = hasLeadingControls ? primaryReserve * 2 : primaryReserve
-        let titleBudget = min(preferredTitleBudget, max(44, usableWidth - 24 - reservedActionWidth))
+        let backWidth = backTitle.map { title -> CGFloat in
+            if resolvedBarPresentation == .classic { return ShellClassicNavigationBar.backButtonWidth }
+            return min(128, max(44, (title as NSString).size(withAttributes: [.font: buttonFont]).width + 28))
+        } ?? 0
+        // 返回键先从两侧共享的总宽度中扣除，剩余空间才供标题和动作模块分配。
+        let sharedWidth = max(0, usableWidth - backWidth - 24)
+        let leftHeads = leadingRuns.map(\.first), rightHeads = trailingRuns.map(\.first)
+        let primaryWidth = rightHeads.filter { $0.priority > 0 || $0.role == .confirmation }.map(navigationActionWidth).max()
+        let moreWidth: CGFloat = 44
+        let moduleCount = leftHeads.count + rightHeads.count
+        let primaryReserve = primaryWidth.map {
+            $0 * (leftHeads.isEmpty ? 1 : 2) + (moduleCount > 1 ? moreWidth : 0)
+        } ?? 0
+        let titleBudget = min(preferredTitleBudget, max(44, sharedWidth - primaryReserve))
         subtitleTitleView?.maximumWidth = titleBudget
         customNavigationTitle?.maximumWidth = max(44, titleBudget)
-        let backWidth = backTitle.map {
-            min(128, max(44, ($0 as NSString).size(
-                withAttributes: [.font: buttonFont]
-            ).width + 28))
-        } ?? 0
-        // Give an empty side's share to the side that actually owns actions.
-        let sideSpace = max(0, usableWidth - titleBudget - 24)
-        let leadingSideBudget = trailingRuns.isEmpty ? sideSpace : sideSpace / 2
-        let trailingSideBudget = leadingRuns.isEmpty ? sideSpace : sideSpace / 2
-        // A run occupies one slot including its measured gaps; never split it when pruning.
-        let leftHeads = leadingRuns.map(\.first), rightHeads = trailingRuns.map(\.first)
-        let leadingVisible = Set(ShellActionLayout.visibleIDs(actions: leftHeads,
-            availableWidth: max(0, leadingSideBudget - backWidth), width: navigationActionWidth))
-        var trailingVisible = Set(ShellActionLayout.visibleIDs(actions: rightHeads,
-            availableWidth: trailingSideBudget, width: navigationActionWidth))
-        if leadingVisible.count + trailingVisible.count < leadingRuns.count + trailingRuns.count {
-            trailingVisible = Set(ShellActionLayout.visibleIDs(actions: rightHeads,
-                availableWidth: max(0, trailingSideBudget - 44), width: navigationActionWidth))
+
+        func visibleHeads(reservingMore: Bool) -> (leading: Set<String>, trailing: Set<String>) {
+            let space = max(0, sharedWidth - titleBudget - (reservingMore ? moreWidth : 0))
+            let left = ShellActionLayout.visibleIDs(actions: leftHeads,
+                availableWidth: rightHeads.isEmpty ? space : space / 2, width: navigationActionWidth)
+            let right = ShellActionLayout.visibleIDs(actions: rightHeads,
+                availableWidth: leftHeads.isEmpty ? space : space / 2, width: navigationActionWidth)
+            return (Set(left), Set(right))
         }
-        let leftRuns = leadingRuns.filter { leadingVisible.contains($0.first.id) }
-        let rightRuns = trailingRuns.filter { trailingVisible.contains($0.first.id) }
+        var heads = visibleHeads(reservingMore: false)
+        if heads.leading.count + heads.trailing.count < moduleCount {
+            heads = visibleHeads(reservingMore: true)
+        }
+        let leftRuns = leadingRuns.filter { heads.leading.contains($0.first.id) }
+        let rightRuns = trailingRuns.filter { heads.trailing.contains($0.first.id) }
         let visible = Set((leftRuns + rightRuns).flatMap { $0.actions.map(\.id) })
         visibleActionIDs = allActions.filter { visible.contains($0.id) }.map(\.id)
         let overflow = allActions.filter { !visible.contains($0.id) }
@@ -706,17 +743,24 @@ open class BoneViewController: UIViewController {
             let menu = UIMenu(children: overflow.map(makeMenuAction))
             let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: menu)
             item.title = "More Actions"
-            item.width = 44
+            item.width = moreWidth
             item.accessibilityLabel = "More Actions"
             item.accessibilityIdentifier = "shell.overflow"
             configureSharedBackground(for: item, material: material)
             rightItems.append(item)
         }
         navigationItem.leftBarButtonItems = leftItems.isEmpty ? nil : leftItems
-        // UIKit places the first right item at the outer edge; preserve visual input order.
-        navigationItem.rightBarButtonItems = rightItems.isEmpty ? nil : Array(rightItems.reversed())
+        if key.reversesTrailingItems { rightItems.reverse() }
+        navigationItem.rightBarButtonItems = rightItems.isEmpty ? nil : rightItems
         (navigationController as? BoneNavigationController)?.refreshBarPresentation()
         if #available(iOS 27.1, *) { setNeedsUpdateOfVerticalBarConfiguration() }
+    }
+
+    private var reversesTrailingItems: Bool {
+        if #available(iOS 26.0, *) { return true }
+        guard resolvedBarPresentation != .classic, let bar = navigationController?.navigationBar else { return true }
+        // 旧版 UIKit 的 trailing 条目按应用语言方向排列，栏位本身可以由页面另行指定方向。
+        return bar.effectiveUserInterfaceLayoutDirection == UIView.userInterfaceLayoutDirection(for: .unspecified)
     }
 
     private func systemBackTitle() -> String? {
@@ -921,6 +965,9 @@ open class BoneViewController: UIViewController {
         guard action.resolvedImage(traits: traitCollection) == nil else { return 44 }
         let font = effectiveNavigationStyle.buttons.resolvedFont(for: .body, traits: traitCollection)
             ?? UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+        if resolvedBarPresentation == .classic {
+            return ShellClassicNavigationBar.textButtonWidth(action.title, font: font)
+        }
         return max(44, ceil((action.title as NSString).size(withAttributes: [.font: font]).width) + 20)
     }
 
@@ -1024,6 +1071,7 @@ open class BoneViewController: UIViewController {
         let backTitle: String?
         let textSize: CGFloat
         let systemLayout: Bool
+        let reversesTrailingItems: Bool
     }
 }
 
@@ -1036,8 +1084,11 @@ private final class ShellSubtitleTitleView: UIView {
     }
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
+    private let alignsToLeading: Bool
 
-    init(title: String, subtitle: String, style: ShellNavigationStyle, traits: UITraitCollection) {
+    init(title: String, subtitle: String, style: ShellNavigationStyle, traits: UITraitCollection,
+         alignsToLeading: Bool) {
+        self.alignsToLeading = alignsToLeading
         super.init(frame: .zero)
         titleLabel.text = title
         titleLabel.font = style.title.resolvedFont(for: .headline, traits: traits)
@@ -1070,7 +1121,20 @@ private final class ShellSubtitleTitleView: UIView {
         accessibilityTraits = .header
     }
 
-    required init?(coder: NSCoder) { super.init(coder: coder) }
+    required init?(coder: NSCoder) {
+        alignsToLeading = false
+        super.init(coder: coder)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard alignsToLeading else { return }
+        let alignment: NSTextAlignment = effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
+        if titleLabel.textAlignment != alignment {
+            titleLabel.textAlignment = alignment
+            subtitleLabel.textAlignment = alignment
+        }
+    }
 
     override var intrinsicContentSize: CGSize {
         CGSize(

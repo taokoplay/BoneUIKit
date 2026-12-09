@@ -2,6 +2,12 @@ import UIKit
 
 @MainActor
 final class ShellClassicNavigationBar: UIView {
+    static let backButtonWidth: CGFloat = 44
+
+    static func textButtonWidth(_ title: String, font: UIFont) -> CGFloat {
+        max(44, ceil((title as NSString).size(withAttributes: [.font: font]).width) + 16)
+    }
+
     var onBack: (() -> Void)?
     var topInset: CGFloat = 0 {
         didSet { setNeedsLayout() }
@@ -120,7 +126,8 @@ final class ShellClassicNavigationBar: UIView {
         for old in previous where old.superview === self && !leadingButtons.contains(old) && !trailingButtons.contains(old) {
             old.removeFromSuperview()
         }
-        backdrop.update(material: model.material, showsMediaBackground: model.showsMediaBackground)
+        backdrop.update(material: model.material, showsMediaBackground: model.showsMediaBackground,
+                        hidesSeparator: style.hidesSeparator == true)
         var elements: [Any] = []
         if model.showsBack { elements.append(backButton) }
         elements.append(contentsOf: leadingButtons)
@@ -170,21 +177,24 @@ final class ShellClassicNavigationBar: UIView {
         let rowY = bounds.minY + inset + (min(44, usableHeight) - 44) / 2
         let width = bounds.width
         let isRTL = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let alignsToLeading = model.style.titleAlignment == .leading
+        let leadingSafeInset = alignsToLeading ? (isRTL ? safeAreaInsets.right : safeAreaInsets.left) : 0
+        let trailingSafeInset = alignsToLeading ? (isRTL ? safeAreaInsets.left : safeAreaInsets.right) : 0
         func frame(at logicalX: CGFloat, width buttonWidth: CGFloat) -> CGRect {
             CGRect(x: bounds.minX + (isRTL ? width - logicalX - buttonWidth : logicalX),
                    y: rowY, width: buttonWidth, height: 44)
         }
-        var leading: CGFloat = 16
+        var leading = min(width, 16 + leadingSafeInset)
         if model.showsBack {
-            backButton.frame = frame(at: leading, width: 44)
-            leading += 44
+            backButton.frame = frame(at: leading, width: Self.backButtonWidth)
+            leading += Self.backButtonWidth
         }
         for button in leadingButtons {
             let size = actionWidth(button)
             button.frame = frame(at: leading, width: size)
             leading += size
         }
-        var trailing = width - 16
+        var trailing = max(0, width - 16 - trailingSafeInset)
         for button in trailingButtons {
             let size = actionWidth(button)
             trailing -= size
@@ -205,13 +215,15 @@ final class ShellClassicNavigationBar: UIView {
             titleLabel.textColor = largeTitleColor
             titleLabel.textAlignment = isRTL ? .right : .left
             subtitleLabel.textAlignment = titleLabel.textAlignment
-            layoutTitle(in: CGRect(x: bounds.minX + 16, y: bounds.minY + inset + 44,
-                                   width: max(0, width - 32), height: usableHeight - 44))
+            let left = isRTL ? trailingSafeInset : leadingSafeInset
+            layoutTitle(in: CGRect(x: bounds.minX + left + 16, y: bounds.minY + inset + 44,
+                                   width: max(0, width - 32 - leadingSafeInset - trailingSafeInset),
+                                   height: usableHeight - 44))
         } else {
             titleLabel.font = titleFont
             titleLabel.textColor = titleColor
-            titleLabel.textAlignment = .center
-            subtitleLabel.textAlignment = .center
+            titleLabel.textAlignment = alignsToLeading ? (isRTL ? .right : .left) : .center
+            subtitleLabel.textAlignment = titleLabel.textAlignment
             let start = min(width, leading + 4)
             let end = max(start, trailing - 4)
             let availableWidth = max(0, end - start)
@@ -219,10 +231,8 @@ final class ShellClassicNavigationBar: UIView {
             let subtitleWidth = ((model.subtitle ?? "") as NSString)
                 .size(withAttributes: [.font: subtitleLabel.font as UIFont]).width
             let labelWidth = min(availableWidth, ceil(max(titleWidth, subtitleWidth)))
-            let logicalCenter = min(max(width / 2, start + labelWidth / 2), end - labelWidth / 2)
-            let center = isRTL ? width - logicalCenter : logicalCenter
-            layoutTitle(in: CGRect(x: bounds.minX + center - labelWidth / 2, y: rowY,
-                                   width: labelWidth, height: 44))
+            let centeredStart = min(max((width - labelWidth) / 2, start), end - labelWidth)
+            layoutTitle(in: frame(at: alignsToLeading ? start : centeredStart, width: labelWidth))
         }
     }
 
@@ -460,7 +470,7 @@ private final class ShellClassicActionButton: UIButton {
             ? UIEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
             : UIEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
         preferredWidth = image == nil
-            ? max(44, ceil(((title ?? "") as NSString).size(withAttributes: [.font: font]).width) + 16)
+            ? ShellClassicNavigationBar.textButtonWidth(title ?? "", font: font)
             : 44
         isEnabled = item.isEnabled
         alpha = item.isEnabled ? 1 : 0.45
@@ -640,11 +650,14 @@ final class ShellClassicTabButton: UIButton {
                                       y: max(bounds.minY, iconView.frame.minY - 3), width: width, height: height)
             badgeLabel.layer.cornerRadius = height / 2
         }
-        let pillBounds = bounds.insetBy(dx: 2, dy: 4)
-        let pillWidth = max(0, showsCaption ? pillBounds.width : min(pillBounds.width, pillBounds.height))
-        pillView.frame = CGRect(x: bounds.midX - pillWidth / 2, y: pillBounds.minY,
-                                width: pillWidth, height: max(0, pillBounds.height))
+        pillView.frame = selectionPillFrame
         pillView.layer.cornerRadius = pillView.bounds.height / 2
+    }
+
+    var selectionPillFrame: CGRect {
+        let inset = bounds.insetBy(dx: 2, dy: 4)
+        let width = max(0, showsCaption ? inset.width : min(inset.width, inset.height))
+        return CGRect(x: bounds.midX - width / 2, y: inset.minY, width: width, height: max(0, inset.height))
     }
 
     private func updatePill() {
@@ -672,6 +685,7 @@ private final class ShellClassicBackdrop: UIView {
     private let separatorAtTop: Bool
     private var material: ShellMaterial = .automatic
     private var showsMediaBackground = false
+    private var hidesSeparator = false
 
     init(separatorAtTop: Bool) {
         self.separatorAtTop = separatorAtTop
@@ -703,9 +717,10 @@ private final class ShellClassicBackdrop: UIView {
         NotificationCenter.default.removeObserver(self)
     }
 
-    func update(material: ShellMaterial, showsMediaBackground: Bool) {
+    func update(material: ShellMaterial, showsMediaBackground: Bool, hidesSeparator: Bool = false) {
         self.material = material
         self.showsMediaBackground = showsMediaBackground
+        self.hidesSeparator = hidesSeparator
         refreshAppearance()
     }
 
@@ -720,7 +735,7 @@ private final class ShellClassicBackdrop: UIView {
             blurView.effect = UIBlurEffect(style: .systemMaterial)
         }
         separator.backgroundColor = .separator
-        separator.isHidden = showsMediaBackground
+        separator.isHidden = showsMediaBackground || hidesSeparator
         setNeedsLayout()
     }
 

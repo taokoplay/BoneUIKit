@@ -87,7 +87,9 @@ final class CapsuleBarTests: XCTestCase {
         XCTAssertEqual(capsule.frame.minX, 12, accuracy: 0.5)
         XCTAssertEqual(capsule.frame.maxX, tabs.view.bounds.maxX - 12, accuracy: 0.5)
         XCTAssertLessThan(capsule.frame.maxY, tabs.view.bounds.maxY)
-        XCTAssertEqual(tabs.extraBottomSpace, 56 + 8, accuracy: 0.5)
+        // 标签字体会影响胶囊的实际高度，底部须额外预留 8 pt 间距。
+        XCTAssertGreaterThanOrEqual(capsule.frame.height, ShellCapsuleTabBar.minimumContentHeight)
+        XCTAssertEqual(tabs.extraBottomSpace, capsule.frame.height + 8, accuracy: 0.5)
         XCTAssertGreaterThanOrEqual(capsule.frame.width, 300)
 
         tabs.barPresentation = .system
@@ -293,6 +295,84 @@ final class CapsuleBarTests: XCTestCase {
         view.layer.mask = custom
         fade.update(in: view, height: 0)
         XCTAssertTrue(view.layer.mask === custom, "Removing the SDK fade cannot remove a newer host mask")
+    }
+
+    func testCompatibilityCapsuleSlidesAndRetargetsDuringRapidTaps() async throws {
+        if #available(iOS 26.0, *) { throw XCTSkip("滑动选中提示用于 iOS 26 以下的胶囊") }
+        if UIAccessibility.isReduceMotionEnabled { throw XCTSkip("滑动验证需要关闭系统减弱动态效果") }
+        let tabs = BoneTabBarController(tabs: [
+            ShellTab(id: "one", title: "一", symbol: "circle", root: CapsuleFixture()),
+            ShellTab(id: "two", title: "二", symbol: "square", root: CapsuleFixture()),
+            ShellTab(id: "three", title: "三", symbol: "triangle", labelDisplayMode: .never, root: CapsuleFixture())
+        ])
+        tabs.barPresentation = .capsule
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        let previousWindow = scene?.windows.first(where: \.isKeyWindow)
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = tabs
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil; previousWindow?.makeKeyAndVisible() }
+        window.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let capsule = try XCTUnwrap(tabs.capsuleTabBarView)
+        let indicator = try XCTUnwrap(capsule.subviews.first { $0.accessibilityIdentifier == "shell.capsule.selection" })
+        let buttons = try XCTUnwrap(capsule.accessibilityElements as? [UIControl])
+        XCTAssertEqual(indicator.center.x, buttons[0].center.x, accuracy: 0.5)
+        let animationKey = "shell.capsule.selection"
+        XCTAssertNil(indicator.layer.animation(forKey: animationKey))
+        let originalWidth = indicator.bounds.width
+
+        func tap(_ index: Int) {
+            buttons[index].sendActions(for: .touchUpInside)
+            window.layoutIfNeeded()
+            capsule.layoutIfNeeded()
+        }
+
+        tap(2)
+        XCTAssertEqual(tabs.selectedIndex, 2)
+        XCTAssertTrue(buttons[2].accessibilityTraits.contains(.selected))
+        XCTAssertEqual(indicator.center.x, buttons[2].center.x, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(indicator.layer.animation(forKey: animationKey)).duration, 0.22, accuracy: 0.001)
+        let targetWidth = indicator.bounds.width
+        XCTAssertLessThan(targetWidth, originalWidth)
+
+        let leadingX = buttons[0].center.x
+        let trailingX = buttons[2].center.x
+        let margin = (trailingX - leadingX) * 0.18
+        let deadline = CACurrentMediaTime() + 0.45
+        var movingPosition: (x: CGFloat, width: CGFloat)?
+        while CACurrentMediaTime() < deadline {
+            if let visible = indicator.layer.presentation(),
+               visible.position.x > leadingX + margin, visible.position.x < trailingX - margin {
+                movingPosition = (visible.position.x, visible.bounds.width)
+                break
+            }
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        let beforeRetarget = try XCTUnwrap(movingPosition)
+        XCTAssertGreaterThan(beforeRetarget.width, targetWidth)
+        XCTAssertLessThan(beforeRetarget.width, originalWidth)
+        tap(0)
+        XCTAssertEqual(tabs.selectedIndex, 0)
+        XCTAssertEqual(indicator.center.x, buttons[0].center.x, accuracy: 0.5)
+        let group = try XCTUnwrap(indicator.layer.animation(forKey: animationKey) as? CAAnimationGroup)
+        let slide = try XCTUnwrap(group.animations?.first as? CABasicAnimation)
+        XCTAssertEqual(try XCTUnwrap(slide.fromValue as? CGFloat), beforeRetarget.x, accuracy: 16)
+        let completionDeadline = CACurrentMediaTime() + 1
+        while indicator.layer.animation(forKey: animationKey) != nil && CACurrentMediaTime() < completionDeadline {
+            try await Task.sleep(nanoseconds: 15_000_000)
+        }
+        XCTAssertNil(indicator.layer.animation(forKey: animationKey))
+        let settled = indicator.layer.presentation() ?? indicator.layer
+        XCTAssertEqual(settled.position.x, leadingX, accuracy: 0.5)
+        XCTAssertEqual(settled.bounds.width, originalWidth, accuracy: 0.5)
+        XCTAssertTrue(buttons[0].accessibilityTraits.contains(.selected))
+
+        UIView.performWithoutAnimation { tap(1) }
+        XCTAssertEqual(tabs.selectedIndex, 1)
+        XCTAssertEqual(indicator.center.x, buttons[1].center.x, accuracy: 0.5)
+        XCTAssertNil(indicator.layer.animation(forKey: animationKey))
     }
 
     // MARK: - Helpers

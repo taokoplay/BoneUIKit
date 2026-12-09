@@ -49,7 +49,15 @@ public struct ShellTextStyle {
     }
 }
 
-/// 导航栏标题、副标题、大标题和按钮的文字样式集合。
+/// 导航栏内联标题的对齐方式。
+public enum ShellNavigationTitleAlignment: String, CaseIterable, Sendable {
+    /// 沿用当前栏位和导航项的原有布局。
+    case system
+    /// 对齐到界面前缘，排在可见的前置导航控件之后。
+    case leading
+}
+
+/// 导航栏的文字、背景、标题对齐和底部分隔线样式。
 @MainActor
 public struct ShellNavigationStyle {
     /// 普通导航标题的文字样式。
@@ -63,6 +71,11 @@ public struct ShellNavigationStyle {
     /// 导航栏背景颜色；可用于为系统玻璃叠加主题色和透明度。
     /// 媒体背景存在时由独立背景配置接管此颜色。
     public var backgroundColor: UIColor?
+    /// 内联标题的对齐方式。页面未指定时继承导航容器。
+    public var titleAlignment: ShellNavigationTitleAlignment?
+    /// 隐藏导航栏底线及主滚动视图紧贴导航栏的顶部滚动效果。
+    /// `false` 沿用当前栏位的默认样式，`nil` 从导航容器继承。
+    public var hidesSeparator: Bool?
     /// 创建导航栏样式。
     /// - Parameters:
     ///   - title: 普通标题样式；为空时使用默认样式。
@@ -70,15 +83,31 @@ public struct ShellNavigationStyle {
     ///   - subtitle: 副标题样式；为空时使用默认样式。
     ///   - buttons: 按钮文字样式；为空时使用默认样式。
     ///   - backgroundColor: 导航栏背景颜色；可携带透明度，玻璃材质会叠加该颜色。
-    public init(title: ShellTextStyle? = nil, largeTitle: ShellTextStyle? = nil, subtitle: ShellTextStyle? = nil, buttons: ShellTextStyle? = nil, backgroundColor: UIColor? = nil) {
+    ///   - titleAlignment: 内联标题的对齐方式；为空时继承容器。
+    ///   - hidesSeparator: 是否隐藏底线及关联顶部滚动效果；为空时继承容器。
+    public init(title: ShellTextStyle? = nil, largeTitle: ShellTextStyle? = nil,
+                subtitle: ShellTextStyle? = nil, buttons: ShellTextStyle? = nil, backgroundColor: UIColor? = nil,
+                titleAlignment: ShellNavigationTitleAlignment? = nil, hidesSeparator: Bool? = nil) {
         self.title = title ?? ShellTextStyle()
         self.largeTitle = largeTitle ?? ShellTextStyle()
         self.subtitle = subtitle ?? ShellTextStyle()
         self.buttons = buttons ?? ShellTextStyle()
         self.backgroundColor = backgroundColor
+        self.titleAlignment = titleAlignment
+        self.hidesSeparator = hidesSeparator
     }
-    var isEmpty: Bool { title.isEmpty && largeTitle.isEmpty && subtitle.isEmpty && buttons.isEmpty && backgroundColor == nil }
 
+    var overridesAppearance: Bool {
+        !title.isEmpty || !largeTitle.isEmpty || !subtitle.isEmpty || !buttons.isEmpty
+            || backgroundColor != nil || hidesSeparator == true
+    }
+
+    func inheritingLayout(from container: Self) -> Self {
+        var resolved = self
+        resolved.titleAlignment = titleAlignment ?? container.titleAlignment
+        resolved.hidesSeparator = hidesSeparator ?? container.hidesSeparator
+        return resolved
+    }
 }
 
 /// 标签栏文字、图标和标签标题显示方式的样式集合。
@@ -183,7 +212,7 @@ public struct ShellTabItemConfiguration {
 enum ShellBarStyling {
     static func navigationAppearance(base: UINavigationBarAppearance?, fallback: UINavigationBarAppearance?, scrollEdge: Bool, style: ShellNavigationStyle, material: ShellMaterial, mediaBackground: Bool, traits: UITraitCollection) -> UINavigationBarAppearance? {
         let customMaterial = material == .solid || material == .frostedGlass
-        guard mediaBackground || customMaterial || !style.isEmpty else { return nil }
+        guard mediaBackground || customMaterial || style.overridesAppearance else { return nil }
         let appearance = (base ?? fallback)?.copy() ?? UINavigationBarAppearance()
         if mediaBackground {
             appearance.configureWithTransparentBackground()
@@ -208,6 +237,10 @@ enum ShellBarStyling {
         } else if scrollEdge && base == nil {
             // UIKit derives a transparent edge appearance when none was supplied.
             appearance.configureWithTransparentBackground()
+        }
+        if style.hidesSeparator == true {
+            appearance.shadowImage = nil
+            appearance.shadowColor = .clear
         }
         appearance.titleTextAttributes = style.title.attributes(merging: appearance.titleTextAttributes, role: .headline, traits: traits)
         appearance.largeTitleTextAttributes = style.largeTitle.attributes(merging: appearance.largeTitleTextAttributes, role: .largeTitle, traits: traits)

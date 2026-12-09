@@ -30,6 +30,12 @@ final class ShellCapsuleTabBar: UIView {
     static let bottomGap: CGFloat = 8
     static let minimumContentHeight: CGFloat = 52
     private static let innerPadding: CGFloat = 6
+    private static let selectionDuration: TimeInterval = 0.22
+    private static let selectionAnimationKey = "shell.capsule.selection"
+    private static var usesSlidingSelection: Bool {
+        if #available(iOS 26.0, *) { return false }
+        return true
+    }
 
     private struct Model {
         let items: [UITabBarItem]
@@ -44,6 +50,8 @@ final class ShellCapsuleTabBar: UIView {
     /// Material style of the capsule surface, for diagnostics and consistency tests.
     var backdropBlurStyle: UIBlurEffect.Style? { backdrop.blurStyle }
     private let backdrop = ShellCapsuleBackdrop()
+    private let selectionIndicator = UIView()
+    private var animatesNextSelection = false
     private var buttons: [ShellClassicTabButton] = []
     private var model: Model?
 
@@ -61,6 +69,13 @@ final class ShellCapsuleTabBar: UIView {
                 labelDisplayModes: [ShellTabLabelDisplayMode] = [], style: ShellTabBarStyle,
                 material: ShellMaterial, showsMediaBackground: Bool,
                 customContents: [ObjectIdentifier: ShellTabBarCustomContent] = [:]) {
+        if Self.usesSlidingSelection {
+            if let model, model.items.elementsEqual(items, by: { $0 === $1 }) {
+                if model.selectedIndex != selectedIndex { animatesNextSelection = UIView.areAnimationsEnabled }
+            } else {
+                resetSelectionIndicator()
+            }
+        }
         model = Model(items: items, selectedIndex: selectedIndex, labelDisplayModes: labelDisplayModes,
                       customContents: customContents, style: style, material: material, showsMediaBackground: showsMediaBackground)
         applyModel()
@@ -71,6 +86,19 @@ final class ShellCapsuleTabBar: UIView {
         backgroundColor = .clear
         ShellCapsuleElevation.apply(to: layer)
         addSubview(backdrop)
+        if Self.usesSlidingSelection {
+            selectionIndicator.accessibilityIdentifier = "shell.capsule.selection"
+            selectionIndicator.isUserInteractionEnabled = false
+            selectionIndicator.isHidden = true
+            selectionIndicator.layer.cornerCurve = .continuous
+            addSubview(selectionIndicator)
+            NotificationCenter.default.addObserver(self, selector: #selector(reduceMotionDidChange),
+                name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     private func applyModel() {
@@ -94,11 +122,12 @@ final class ShellCapsuleTabBar: UIView {
         }
         buttons = ShellClassicTabButton.reconcile(buttons, with: model.items) {
             let button = ShellClassicTabButton(frame: .zero)
-            button.showsSelectionPill = true
+            button.showsSelectionPill = !Self.usesSlidingSelection
             addSubview(button)
             return button
         }
         let pillColor = (tintColor ?? .systemBlue).withAlphaComponent(0.16)
+        if Self.usesSlidingSelection { selectionIndicator.backgroundColor = pillColor }
         for (index, item) in model.items.enumerated() {
             let selected = index == model.selectedIndex
             let labelMode = model.labelDisplayModes.indices.contains(index)
@@ -109,7 +138,7 @@ final class ShellCapsuleTabBar: UIView {
                 ?? (selected ? (tintColor ?? .systemBlue) : .secondaryLabel)
             let button = buttons[index]
             button.onSelect = { [weak self] in self?.onSelect?(index) }
-            button.selectionPillColor = pillColor
+            if !Self.usesSlidingSelection { button.selectionPillColor = pillColor }
             button.update(item: item, selected: selected, font: selected ? selectedFont : normalFont,
                           color: color, iconColor: iconColor,
                           showsTitle: labelMode.isVisible(isSelected: selected),
@@ -130,11 +159,16 @@ final class ShellCapsuleTabBar: UIView {
         buttons.forEach { $0.unmount() }
         buttons = []
         model = nil
+        resetSelectionIndicator()
         accessibilityElements = nil
     }
 
     override var isHidden: Bool {
-        didSet { if oldValue != isHidden { updateIconVisibility() } }
+        didSet {
+            guard oldValue != isHidden else { return }
+            if isHidden { finishSelectionAnimation() }
+            updateIconVisibility()
+        }
     }
 
     private func updateIconVisibility() {
@@ -164,6 +198,67 @@ final class ShellCapsuleTabBar: UIView {
             button.frame = CGRect(x: inner.minX + left, y: bounds.minY,
                                   width: right - left, height: height)
         }
+        if Self.usesSlidingSelection { layoutSelectionIndicator() }
+    }
+
+    private func layoutSelectionIndicator() {
+        let requestedAnimation = animatesNextSelection
+        animatesNextSelection = false
+        guard let index = model?.selectedIndex, buttons.indices.contains(index),
+              buttons[index].resolvedContentMode == .standard else {
+            resetSelectionIndicator()
+            return
+        }
+        let button = buttons[index]
+        let target = button.convert(button.selectionPillFrame, to: self)
+        guard !target.isEmpty else { resetSelectionIndicator(); return }
+        selectionIndicator.alpha = button.isEnabled ? 1 : 0.45
+        guard selectionIndicator.isHidden || selectionIndicator.frame != target else { return }
+
+        let layer = selectionIndicator.layer
+        let current = layer.presentation() ?? layer
+        let initialX = current.position.x
+        let initialWidth = current.bounds.width
+        let shouldAnimate = requestedAnimation && !selectionIndicator.isHidden && !isHidden
+            && controllerIsVisible && window != nil && UIView.areAnimationsEnabled && !UIAccessibility.isReduceMotionEnabled
+
+        UIView.performWithoutAnimation {
+            selectionIndicator.isHidden = false
+            selectionIndicator.frame = target
+            layer.cornerRadius = target.height / 2
+        }
+        layer.removeAnimation(forKey: Self.selectionAnimationKey)
+        guard shouldAnimate else { return }
+
+        // Only the indicator layer moves. Starting at its presentation values
+        // lets the next tap redirect an in-flight animation without a jump.
+        let slide = CABasicAnimation(keyPath: "position.x")
+        slide.fromValue = initialX
+        slide.toValue = target.midX
+        slide.duration = Self.selectionDuration
+        let resize = CABasicAnimation(keyPath: "bounds.size.width")
+        resize.fromValue = initialWidth
+        resize.toValue = target.width
+        resize.duration = Self.selectionDuration
+        let transition = CAAnimationGroup()
+        transition.animations = [slide, resize]
+        transition.duration = Self.selectionDuration
+        transition.timingFunction = CAMediaTimingFunction(controlPoints: 0.77, 0, 0.175, 1)
+        layer.add(transition, forKey: Self.selectionAnimationKey)
+    }
+
+    private func resetSelectionIndicator() {
+        finishSelectionAnimation()
+        selectionIndicator.isHidden = true
+    }
+
+    private func finishSelectionAnimation() {
+        animatesNextSelection = false
+        selectionIndicator.layer.removeAnimation(forKey: Self.selectionAnimationKey)
+    }
+
+    @objc private func reduceMotionDidChange() {
+        if UIAccessibility.isReduceMotionEnabled { finishSelectionAnimation() }
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -229,6 +324,7 @@ final class ShellCapsuleBackdrop: UIView {
     }
 
     func update(material: ShellMaterial, showsMediaBackground: Bool) {
+        guard self.material != material || self.showsMediaBackground != showsMediaBackground else { return }
         self.material = material
         self.showsMediaBackground = showsMediaBackground
         refreshAppearance()

@@ -27,6 +27,46 @@ public struct NavigationConfiguration {
     /// 导航栏字体和颜色样式；为空时继承导航容器样式。
     public var style: ShellNavigationStyle? = nil
 
+    // 以声明顺序选择同 ID 的第一项。独立按钮按角色归位，按钮组保留原侧和顺序。
+    func resolvedModules() -> (leading: [NavigationModule], trailing: [NavigationModule], actions: [NavigationAction]) {
+        var leading = [NavigationModule]()
+        var trailing = [NavigationModule]()
+        var actions = [NavigationAction]()
+        var seen = Set<String>()
+
+        func keep(_ action: NavigationAction) -> Bool {
+            guard seen.insert(action.id).inserted else { return false }
+            actions.append(action)
+            return true
+        }
+
+        func append(_ modules: [NavigationModule], leadingByDefault: Bool) {
+            for module in modules {
+                var goesLeading = leadingByDefault
+                let resolved: NavigationModule
+                switch module {
+                case .button(let action):
+                    guard keep(action) else { continue }
+                    switch action.role {
+                    case .normal: break
+                    case .cancellation: goesLeading = true
+                    case .confirmation: goesLeading = false
+                    }
+                    resolved = module
+                case .group(var group):
+                    group.actions = group.actions.filter(keep)
+                    guard !group.actions.isEmpty else { continue }
+                    resolved = .group(group)
+                }
+                if goesLeading { leading.append(resolved) } else { trailing.append(resolved) }
+            }
+        }
+
+        append(leadingModules, leadingByDefault: true)
+        append(trailingModules, leadingByDefault: false)
+        return (leading, trailing, actions)
+    }
+
     /// 创建默认导航配置。
     public init() {}
 }
