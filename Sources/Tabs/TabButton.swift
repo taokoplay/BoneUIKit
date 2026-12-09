@@ -49,13 +49,16 @@ final class TabButton: UIButton {
 
     func display(selected: Bool, style: BoneTabsView.Style, appearance: BoneTabsView.Appearance,
                  traits: UITraitCollection) {
-        isSelected = selected
+        if isSelected != selected { isSelected = selected }
         accessibilityTraits = selected ? [.button, .selected] : .button
-        tintColor = selected ? appearance.selectedTextColor : appearance.textColor
+        if let item, item.image != nil || item.attributedTitle != nil || item.selectedAttributedTitle != nil {
+            tintColor = selected ? appearance.selectedTextColor : appearance.textColor
+        }
         let showsCapsule = style == .capsule && !selected
         backgroundColor = showsCapsule ? appearance.capsuleBackgroundColor : .clear
-        layer.borderWidth = showsCapsule ? tabLength(appearance.capsuleBorderWidth) : 0
-        layer.borderColor = showsCapsule ? appearance.capsuleBorderColor.resolvedColor(with: traits).cgColor : nil
+        let width = showsCapsule ? tabLength(appearance.capsuleBorderWidth) : 0
+        if layer.borderWidth != width { layer.borderWidth = width }
+        if width > 0 { layer.borderColor = appearance.capsuleBorderColor.resolvedColor(with: traits).cgColor }
     }
 
     private var measuredTitleSize: CGSize {

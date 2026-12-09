@@ -89,6 +89,24 @@ final class BoneTabsViewTests: XCTestCase {
         XCTAssertEqual(changes, [2])
     }
 
+    func testImmediateVisibleSelectionInterruptsAnAnimatedReveal() async throws {
+        let tabs = BoneTabsView(titles: (0..<12).map { "标签 \($0)" }, style: .capsule)
+        let host = try HostedTabs(tabs, width: 150)
+        let initial = host.scroll.contentOffset
+        tabs.select(index: 11, animated: true)
+        tabs.select(index: 0, animated: false)
+        try await Task.sleep(nanoseconds: 550_000_000)
+        XCTAssertEqual(host.scroll.contentOffset, initial)
+        XCTAssertEqual(tabs.selectedIndex, 0)
+        XCTAssertTrue(host.scroll.bounds.contains(host.buttons[0].frame))
+        XCTAssertEqual(host.indicator.frame, host.buttons[0].frame)
+
+        // 外部滚动后重选同一标签，也应回到这个标签的位置。
+        host.scroll.contentOffset = CGPoint(x: host.scroll.contentSize.width - host.scroll.bounds.width, y: 0)
+        tabs.select(index: 0)
+        XCTAssertEqual(host.scroll.contentOffset, initial)
+    }
+
     func testDiffReusesMovedAndRenamedIDsAndRejectsDetachedTaps() throws {
         typealias Item = BoneTabsView.Item
         let a = Item(id: "a", title: "A")

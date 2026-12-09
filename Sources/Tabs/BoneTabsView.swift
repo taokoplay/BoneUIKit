@@ -50,6 +50,7 @@ public final class BoneTabsView: UIView {
     private var storedItems = [Item]()
     private var buttons = [TabButton]()
     private var geometryDirty = true
+    private var lastRevealWasAnimated = false
     private var lastBounds = CGRect.null
     private var lastDirection: UIUserInterfaceLayoutDirection?
     // 实例级计数让回归测试能识别未留在视图树内的临时分配。
@@ -163,7 +164,9 @@ public final class BoneTabsView: UIView {
     ///   - animated: 是否播放移动动画，默认关闭。开启系统「减弱动态效果」时立即切换。
     public func select(index: Int, animated: Bool = false) {
         guard buttons.indices.contains(index) else { return }
-        layoutIfNeeded()
+        if geometryDirty || bounds != lastBounds || effectiveUserInterfaceLayoutDirection != lastDirection {
+            layoutIfNeeded()
+        }
         if index != selectedIndex {
             if let old = selectedIndex {
                 buttons[old].display(selected: false, style: style, appearance: appearance, traits: traitCollection)
@@ -293,6 +296,7 @@ public final class BoneTabsView: UIView {
         indicator.layer.removeAllAnimations()
         indicator.isHidden = true
         indicator.frame = .zero
+        lastRevealWasAnimated = false
         scrollView.setContentOffset(.zero, animated: false)
         scrollView.contentSize = .zero
     }
@@ -315,17 +319,21 @@ public final class BoneTabsView: UIView {
             marker = frame
             corner = buttons[index].layer.cornerRadius
         }
-        indicator.isHidden = false
-        let move = {
-            self.indicator.frame = marker
-            self.indicator.layer.cornerRadius = corner
-        }
+        if indicator.isHidden { indicator.isHidden = false }
         let animate = animated && window != nil && UIView.areAnimationsEnabled && !UIAccessibility.isReduceMotionEnabled
-        if animate {
-            UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: move)
-        } else {
-            indicator.layer.removeAllAnimations()
-            UIView.performWithoutAnimation(move)
+        if !animate, indicator.layer.animationKeys()?.isEmpty == false { indicator.layer.removeAllAnimations() }
+        if indicator.frame != marker || indicator.layer.cornerRadius != corner {
+            let move = {
+                self.indicator.frame = marker
+                if self.indicator.layer.cornerRadius != corner { self.indicator.layer.cornerRadius = corner }
+            }
+            if animate {
+                UIView.animate(withDuration: 0.22, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: move)
+            } else if UIView.inheritedAnimationDuration > 0 {
+                UIView.performWithoutAnimation(move)
+            } else {
+                move()
+            }
         }
         reveal(frame, at: index, animated: animate)
     }
@@ -350,6 +358,11 @@ public final class BoneTabsView: UIView {
         } else {
             target = max(current, right - width)
         }
-        scrollView.setContentOffset(CGPoint(x: min(max(target, 0), maxOffset), y: 0), animated: animated)
+        let destination = CGPoint(x: min(max(target, 0), maxOffset), y: 0)
+        let moves = destination != scrollView.contentOffset
+        // 新选择可能落在屏内，此时仍要结束上一项尚在进行的卷动。
+        guard moves || lastRevealWasAnimated else { return }
+        lastRevealWasAnimated = moves && animated
+        scrollView.setContentOffset(destination, animated: lastRevealWasAnimated)
     }
 }
