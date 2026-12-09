@@ -73,13 +73,7 @@ public final class BoneZoom: UIView {
         closeButton.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
         closeButton.setPreferredSymbolConfiguration(.init(pointSize: 28), forImageIn: .normal)
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
-        closeButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(closeButton)
-        NSLayoutConstraint.activate([
-            closeButton.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 4),
-            closeButton.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -8),
-            closeButton.widthAnchor.constraint(equalToConstant: 44), closeButton.heightAnchor.constraint(equalToConstant: 44)
-        ])
         gestures.install(handlesLongPress: onLongPress != nil)
     }
 
@@ -141,8 +135,14 @@ public final class BoneZoom: UIView {
         guard phase != .finished else { return }
         let resized = viewport.bounds.size != bounds.size
         viewport.fit(to: bounds.size)
-        viewport.center = CGPoint(x: bounds.midX, y: bounds.midY)
-        backdrop.frame = bounds
+        let viewportCenter = CGPoint(x: bounds.midX, y: bounds.midY)
+        if viewport.center != viewportCenter { viewport.center = viewportCenter }
+        if backdrop.frame != bounds { backdrop.frame = bounds }
+        let safe = bounds.inset(by: safeAreaInsets)
+        let side: CGFloat = 44
+        let x = effectiveUserInterfaceLayoutDirection == .rightToLeft ? safe.minX + 8 : safe.maxX - 8 - side
+        let closeFrame = CGRect(x: x, y: safe.minY + 4, width: side, height: side)
+        if closeButton.frame != closeFrame { closeButton.frame = closeFrame }
         if resized, phase == .presenting, animator != nil { completeEntrance() }
     }
 

@@ -28,15 +28,25 @@ final class BoneZoomViewport: UIScrollView, UIScrollViewDelegate {
 
     func fit(to size: CGSize) {
         guard size != lastViewportSize, size.width > 0, size.height > 0 else { return }
+        lastViewportSize = size
+        let fit = min(size.width / max(1, canvasSize.width), size.height / max(1, canvasSize.height))
+        let fitted = CGSize(width: canvasSize.width * fit, height: canvasSize.height * fit)
         let oldScale = zoomScale
+        if oldScale == minimumZoomScale {
+            // 首次展示或 1× 重排时，画布完整可见，直接落在视口中心。
+            bounds.size = size
+            contentSize = fitted
+            imageView.frame = CGRect(x: (size.width - fitted.width) / 2, y: (size.height - fitted.height) / 2,
+                                     width: fitted.width, height: fitted.height)
+            if contentOffset != .zero { setContentOffset(.zero, animated: false) }
+            return
+        }
+
         let focalPoint = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: imageView)
         let fraction = CGPoint(x: imageView.bounds.width > 0 ? focalPoint.x / imageView.bounds.width : 0.5,
                                y: imageView.bounds.height > 0 ? focalPoint.y / imageView.bounds.height : 0.5)
-        lastViewportSize = size
-        setZoomScale(1, animated: false)
+        setZoomScale(minimumZoomScale, animated: false)
         bounds.size = size
-        let fit = min(size.width / max(1, canvasSize.width), size.height / max(1, canvasSize.height))
-        let fitted = CGSize(width: canvasSize.width * fit, height: canvasSize.height * fit)
         imageView.bounds = CGRect(origin: .zero, size: fitted)
         contentSize = fitted
         centerImage()

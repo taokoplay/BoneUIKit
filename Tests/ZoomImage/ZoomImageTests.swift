@@ -4,6 +4,68 @@ import XCTest
 
 @MainActor
 final class ZoomImageTests: XCTestCase {
+    func testInitialFitAndUnzoomedResizeCenterLandscapeImage() {
+        let viewport = BoneZoomViewport(image: bitmap(400, 300), configuration: .init())
+        let portrait = CGSize(width: 200, height: 300)
+        viewport.fit(to: .zero)
+        viewport.fit(to: portrait)
+        XCTAssertEqual(viewport.zoomScale, 1)
+        XCTAssertEqual(viewport.contentOffset, .zero)
+        XCTAssertEqual(viewport.imageView.frame, CGRect(x: 0, y: 75, width: 200, height: 150))
+
+        viewport.fit(to: CGSize(width: 300, height: 150))
+        XCTAssertEqual(viewport.contentOffset, .zero)
+        XCTAssertEqual(viewport.imageView.frame, CGRect(x: 50, y: 0, width: 200, height: 150))
+        viewport.fit(to: portrait)
+        XCTAssertEqual(viewport.imageView.frame, CGRect(x: 0, y: 75, width: 200, height: 150))
+    }
+
+    func testZoomedResizeRetainsScaleAndNormalizedVisibleCenter() {
+        let host = WindowHost()
+        defer { host.close() }
+        let viewport = BoneZoomViewport(image: bitmap(100, 100), configuration: .init())
+        host.container.addSubview(viewport)
+        viewport.fit(to: CGSize(width: 300, height: 300))
+        viewport.setZoomScale(2.2, animated: false)
+        viewport.setContentOffset(CGPoint(x: 210, y: 145), animated: false)
+        func focus() -> CGPoint {
+            let center = CGPoint(x: viewport.bounds.midX, y: viewport.bounds.midY)
+            let point = viewport.convert(center, to: viewport.imageView)
+            return CGPoint(x: point.x / viewport.imageView.bounds.width, y: point.y / viewport.imageView.bounds.height)
+        }
+        let previous = focus()
+        viewport.fit(to: CGSize(width: 420, height: 270))
+        XCTAssertEqual(viewport.zoomScale, 2.2, accuracy: 0.001)
+        XCTAssertEqual(focus().x, previous.x, accuracy: 0.003)
+        XCTAssertEqual(focus().y, previous.y, accuracy: 0.003)
+        let offset = viewport.contentOffset
+        viewport.fit(to: viewport.bounds.size)
+        XCTAssertEqual(viewport.contentOffset, offset)
+    }
+
+    func testCloseButtonFollowsSafeAreaAndSemanticTrailingEdge() {
+        let host = WindowHost()
+        defer { host.close() }
+        host.presenter.additionalSafeAreaInsets = UIEdgeInsets(top: 14, left: 7, bottom: 5, right: 11)
+        let zoom = BoneZoom.present(image: bitmap(80, 60), from: host.presenter, configuration: .init(reducesMotion: true))
+        defer { zoom.dismiss() }
+        for direction: UISemanticContentAttribute in [.forceLeftToRight, .forceRightToLeft] {
+            zoom.semanticContentAttribute = direction
+            zoom.setNeedsLayout()
+            host.window.layoutIfNeeded()
+            zoom.layoutIfNeeded()
+            let safe = zoom.bounds.inset(by: zoom.safeAreaInsets)
+            let button = zoom.closeButton.frame
+            XCTAssertEqual(button.size, CGSize(width: 44, height: 44))
+            XCTAssertEqual(button.minY, safe.minY + 4, accuracy: 0.5)
+            if direction == .forceRightToLeft {
+                XCTAssertEqual(button.minX, safe.minX + 8, accuracy: 0.5)
+            } else {
+                XCTAssertEqual(button.maxX, safe.maxX - 8, accuracy: 0.5)
+            }
+        }
+    }
+
     func testAspectFillAndNestedClippingDriveTheExitTransition() throws {
         let host = WindowHost()
         defer { host.close() }
