@@ -46,10 +46,10 @@ final class TabBarAccessoryTests: XCTestCase {
         XCTAssertEqual(tabs.selectedIndex, 0, "Accessories are actions, not destinations")
     }
 
-    func testCapsuleAccessoriesSitOutsideTheFloatingCapsule() {
-        // Below iOS 26 the capsule is SDK-drawn, so buttons can sit beside it.
+    func testCapsuleAccessoriesSitOutsideTheFloatingCapsule() throws {
+        let originalCapability = ShellBarPresentation.capabilityOverride
         ShellBarPresentation.capabilityOverride = false
-        defer { ShellBarPresentation.capabilityOverride = nil }
+        defer { ShellBarPresentation.capabilityOverride = originalCapability }
         let tabs = makeTabs()
         var fired = 0
         tabs.tabBarAccessories = [
@@ -58,18 +58,16 @@ final class TabBarAccessoryTests: XCTestCase {
         ]
         tabs.barPresentation = .capsule
         tabs.view.layoutIfNeeded()
-        guard let capsule = tabs.capsuleTabBarView else {
-            return XCTFail("Accessories force the SDK capsule renderer so space can be reserved")
-        }
-        let leading = try! XCTUnwrap(tabs.leadingAccessoryButtons.first)
+        let capsule = try XCTUnwrap(tabs.capsuleTabBarView)
+        let leading = try XCTUnwrap(tabs.leadingAccessoryButtons.first as? ShellTabAccessoryButton)
         XCTAssertEqual(leading.frame.width, leading.frame.height, accuracy: 0.5,
                        "Beside the capsule the accessory stays a circular glyph")
-        XCTAssertLessThanOrEqual(leading.frame.maxX, capsule.frame.minX + 0.5)
+        XCTAssertEqual(capsule.frame.minX - leading.frame.maxX, 8, accuracy: 0.5)
+        XCTAssertEqual((leading.frame.minX + capsule.frame.maxX) / 2, tabs.view.bounds.midX, accuracy: 0.5)
         XCTAssertLessThan(capsule.frame.maxX, tabs.view.bounds.maxX)
         XCTAssertEqual(leading.frame.midY, capsule.frame.midY, accuracy: 1)
-        XCTAssertEqual(leading.frame.width, leading.frame.height, accuracy: 0.5, "Accessory renders as a circle")
-        XCTAssertEqual((leading as? ShellTabAccessoryButton)?.blurStyle, .systemChromeMaterial,
-                       "The capsule keeps its own chrome material for accessories")
+        let expectedBlur: UIBlurEffect.Style? = UIAccessibility.isReduceTransparencyEnabled ? nil : .systemThinMaterial
+        XCTAssertEqual(leading.blurStyle, expectedBlur)
         XCTAssertEqual(leading.frame.height, capsule.frame.height, accuracy: 0.5)
         XCTAssertEqual(leading.layer.shadowOpacity, capsule.layer.shadowOpacity)
         XCTAssertEqual(leading.layer.shadowRadius, capsule.layer.shadowRadius)
@@ -79,7 +77,7 @@ final class TabBarAccessoryTests: XCTestCase {
         for element in capsule.accessibilityElements as? [UIView] ?? [] {
             XCTAssertTrue(capsule.bounds.intersects(element.frame))
         }
-        (leading as? UIButton)?.sendActions(for: .touchUpInside)
+        leading.sendActions(for: .touchUpInside)
         XCTAssertEqual(fired, 1)
         XCTAssertEqual(tabs.selectedIndex, 0)
     }

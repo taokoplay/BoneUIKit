@@ -84,13 +84,12 @@ final class CapsuleBarTests: XCTestCase {
             XCTAssertEqual(tabs.extraBottomSpace, 0)
             return
         }
-        XCTAssertEqual(capsule.frame.minX, 12, accuracy: 0.5)
-        XCTAssertEqual(capsule.frame.maxX, tabs.view.bounds.maxX - 12, accuracy: 0.5)
+        XCTAssertEqual(capsule.frame.midX, tabs.view.bounds.midX, accuracy: 0.5)
+        XCTAssertGreaterThan(capsule.frame.minX, ShellCapsuleTabBar.horizontalMargin)
         XCTAssertLessThan(capsule.frame.maxY, tabs.view.bounds.maxY)
         // 标签字体会影响胶囊的实际高度，底部须额外预留 8 pt 间距。
         XCTAssertGreaterThanOrEqual(capsule.frame.height, ShellCapsuleTabBar.minimumContentHeight)
         XCTAssertEqual(tabs.extraBottomSpace, capsule.frame.height + 8, accuracy: 0.5)
-        XCTAssertGreaterThanOrEqual(capsule.frame.width, 300)
 
         tabs.barPresentation = .system
         XCTAssertEqual(tabs.extraBottomSpace, 0, accuracy: 0.5)
@@ -167,9 +166,9 @@ final class CapsuleBarTests: XCTestCase {
             window.isHidden = true
             return
         }
-        // Floats inside the container instead of spanning edge to edge.
-        XCTAssertEqual(capsule.frame.minX, 12, accuracy: 0.5)
-        XCTAssertEqual(capsule.frame.maxX, tabs.view.bounds.maxX - 12, accuracy: 0.5)
+        // The capsule is centered and sized for its items.
+        XCTAssertEqual(capsule.frame.midX, tabs.view.bounds.midX, accuracy: 0.5)
+        XCTAssertGreaterThan(capsule.frame.minX, ShellCapsuleTabBar.horizontalMargin)
         XCTAssertLessThan(capsule.frame.maxY, tabs.view.bounds.maxY)
         XCTAssertGreaterThanOrEqual(capsule.frame.height, 52)
         // Reserves only the floating height, not a full-width bar.
@@ -195,6 +194,65 @@ final class CapsuleBarTests: XCTestCase {
         XCTAssertEqual(tabs.extraBottomSpace, 0, accuracy: 0.5)
         XCTAssertEqual(tabs.tabBar.alpha, 1)
         window.isHidden = true
+    }
+
+    func testCompatibilityCapsuleSizesToTabCountAndAvailableWidth() throws {
+        let originalCapability = ShellBarPresentation.capabilityOverride
+        ShellBarPresentation.capabilityOverride = false
+        defer { ShellBarPresentation.capabilityOverride = originalCapability }
+        let tabs = BoneTabBarController(tabs: (0..<4).map { index in
+            ShellTab(id: "tab\(index)", title: "标签\(index + 1)", symbol: "circle", root: CapsuleFixture())
+        })
+        let controllers = try XCTUnwrap(tabs.viewControllers)
+        tabs.barPresentation = .capsule
+        tabs.loadViewIfNeeded()
+        tabs.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        var widths: [CGFloat] = []
+        for count in 2...4 {
+            tabs.setViewControllers(Array(controllers.prefix(count)), animated: false)
+            tabs.view.layoutIfNeeded()
+            let capsule = try XCTUnwrap(tabs.capsuleTabBarView)
+            capsule.layoutIfNeeded()
+            widths.append(capsule.frame.width)
+            XCTAssertEqual(capsule.frame.midX, 195, accuracy: 0.5)
+            let buttons = try XCTUnwrap(capsule.accessibilityElements as? [UIView])
+            XCTAssertEqual(buttons.count, count)
+            XCTAssertTrue(buttons.allSatisfy { $0.frame.width >= 44 && capsule.bounds.contains($0.frame) })
+        }
+        XCTAssertLessThan(widths[0], widths[1])
+        XCTAssertLessThan(widths[1], widths[2])
+        XCTAssertLessThan(widths[2], 390 - 2 * ShellCapsuleTabBar.horizontalMargin)
+
+        tabs.view.frame.size.width = 280
+        tabs.view.setNeedsLayout()
+        tabs.view.layoutIfNeeded()
+        let capsule = try XCTUnwrap(tabs.capsuleTabBarView)
+        XCTAssertEqual(capsule.frame.width, 280 - 2 * ShellCapsuleTabBar.horizontalMargin, accuracy: 0.5)
+        XCTAssertEqual(capsule.frame.midX, 140, accuracy: 0.5)
+    }
+
+    func testCompatibilityCapsuleUsesFrostedMaterialOverConfiguredBackground() throws {
+        let originalCapability = ShellBarPresentation.capabilityOverride
+        ShellBarPresentation.capabilityOverride = false
+        defer { ShellBarPresentation.capabilityOverride = originalCapability }
+        let (tabs, _) = capsuleContainers(CapsuleFixture())
+        let capsule = try XCTUnwrap(tabs.capsuleTabBarView as? ShellCapsuleTabBar)
+        let backdrop = try XCTUnwrap(capsule.subviews.compactMap { $0 as? ShellCapsuleBackdrop }.first)
+        let effect = try XCTUnwrap(backdrop.subviews.compactMap { $0 as? UIVisualEffectView }.first)
+        tabs.backgroundConfiguration = ShellBackgroundConfiguration(source: .color(.systemIndigo))
+        tabs.view.layoutIfNeeded()
+        XCTAssertEqual(effect.alpha, 1)
+        let background = try XCTUnwrap(tabs.backgroundView)
+        XCTAssertTrue(background.clipsToBounds)
+        XCTAssertEqual(background.layer.cornerRadius, capsule.bounds.height / 2, accuracy: 0.5)
+        if UIAccessibility.isReduceTransparencyEnabled {
+            XCTAssertNil(effect.effect)
+            XCTAssertEqual(backdrop.backgroundColor, .secondarySystemBackground)
+        } else {
+            XCTAssertTrue(effect.effect is UIBlurEffect)
+            XCTAssertEqual(capsule.backdropBlurStyle, .systemThinMaterial)
+            XCTAssertGreaterThan(backdrop.layer.borderWidth, 0)
+        }
     }
 
     func testPrimaryScrollContentPassesUnderCapsuleAndRestoresClassic() throws {

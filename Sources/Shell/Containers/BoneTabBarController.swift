@@ -275,13 +275,8 @@ open class BoneTabBarController: UITabBarController {
             view.bringSubviewToFront(bar)
             occupied = hidden ? 0 : max(0, bar.rowHeight + bottomPadding - bottom)
         } else if let bar = capsuleTabBar {
-            let margin = ShellCapsuleTabBar.horizontalMargin
-            // The capsule floats above the safe area, so it owns no inset of its own.
             bar.bottomInset = 0
-            let frame = CGRect(x: view.bounds.minX + margin + zones.leading,
-                               y: view.bounds.maxY - bottom - ShellCapsuleTabBar.bottomGap - bar.contentHeight,
-                               width: max(0, view.bounds.width - margin * 2 - zones.leading - zones.trailing),
-                               height: bar.contentHeight)
+            let frame = capsuleFrame(for: bar, bottomInset: bottom, accessories: zones)
             if bar.frame != frame { bar.frame = frame }
             bar.isHidden = hidden
             layoutAccessoryButtons(zones: zones, barFrame: frame, hidden: hidden)
@@ -292,6 +287,17 @@ open class BoneTabBarController: UITabBarController {
         if #available(iOS 18.0, *) { contribution = hidden ? 0 : occupied }
         else { contribution = hidden ? 0 : max(0, occupied - 49) }
         updateSelfDrawnBottomContribution(contribution)
+    }
+
+    private func capsuleFrame(for bar: ShellCapsuleTabBar, bottomInset: CGFloat, accessories: AccessoryZones) -> CGRect {
+        let fitsContent = !ShellBarPresentation.supportsNativeCapsule
+        let area = fitsContent ? view.bounds.inset(by: view.safeAreaInsets) : view.bounds
+        let margin = ShellCapsuleTabBar.horizontalMargin
+        let availableWidth = max(0, area.width - accessories.leading - accessories.trailing - 2 * margin)
+        let width = fitsContent ? min(bar.preferredContentWidth, availableWidth) : availableWidth
+        let x = area.minX + margin + accessories.leading + (availableWidth - width) / 2
+        let y = view.bounds.maxY - bottomInset - ShellCapsuleTabBar.bottomGap - bar.contentHeight
+        return CGRect(x: x, y: y, width: width, height: bar.contentHeight)
     }
 
     // MARK: - Native accessory hosting
@@ -464,7 +470,6 @@ open class BoneTabBarController: UITabBarController {
         var size: CGFloat = 0
         var leadingCount = 0
         var trailingCount = 0
-        static let margin: CGFloat = 12
         static let gap: CGFloat = 8
         var isEmpty: Bool { leadingCount == 0 && trailingCount == 0 }
     }
@@ -508,7 +513,7 @@ open class BoneTabBarController: UITabBarController {
     }
 
     private var capsuleMaterial: ShellMaterial {
-        ShellBarPresentation.supportsNativeCapsule ? .systemGlass : .automatic
+        ShellBarPresentation.supportsNativeCapsule ? .systemGlass : .frostedGlass
     }
 
     private func syncAccessoryButtons() {
@@ -557,7 +562,6 @@ open class BoneTabBarController: UITabBarController {
             return
         }
         let gap = AccessoryZones.gap
-        let margin = AccessoryZones.margin
         let height = min(zones.size, barFrame.height)
         let leading = leadingAccessoryButtons.compactMap { $0 as? ShellTabAccessoryButton }
         let trailing = trailingAccessoryButtons.compactMap { $0 as? ShellTabAccessoryButton }
@@ -565,14 +569,14 @@ open class BoneTabBarController: UITabBarController {
             // Inside a bar the button reuses the bar surface; beside a capsule it keeps its own.
             button.useBarSurface(insideBar)
         }
-        var x = insideBar ? barFrame.minX : view.bounds.minX + margin
+        var x = insideBar ? barFrame.minX : barFrame.minX - zones.leading
         for button in leading {
             let width = fixedWidth ?? width(of: button)
             button.frame = CGRect(x: x, y: barFrame.midY - height / 2, width: width, height: height)
             button.isHidden = hidden
             x += width + (insideBar ? 0 : gap)
         }
-        var rightEdge = insideBar ? barFrame.maxX : view.bounds.maxX - margin
+        var rightEdge = insideBar ? barFrame.maxX : barFrame.maxX + zones.trailing
         for button in trailing.reversed() {
             let width = fixedWidth ?? width(of: button)
             rightEdge -= width
@@ -947,9 +951,22 @@ open class BoneTabBarController: UITabBarController {
     open override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         layoutSelfDrawnTabBar()
-        backgroundHost?.layout(in: backgroundTabSurface)
+        layoutTabBackground()
         shellUnifiedBackgroundHost?.layout()
     }
+
+    private func layoutTabBackground() {
+        guard let backgroundHost else { return }
+        let surface = backgroundTabSurface
+        backgroundHost.layout(in: surface)
+        if !ShellBarPresentation.supportsNativeCapsule, let capsule = surface as? ShellCapsuleTabBar {
+            backgroundHost.view.layer.cornerRadius = capsule.surfaceCornerRadius
+            backgroundHost.view.layer.cornerCurve = .continuous
+        } else {
+            backgroundHost.view.layer.cornerRadius = 0
+        }
+    }
+
     private func refreshCurrentBackground() {
         guard isViewLoaded else { return }
         let page = ShellBarBackgroundHost.topScreen(in: selectedViewController)
@@ -1013,7 +1030,7 @@ open class BoneTabBarController: UITabBarController {
             backgroundHost = ShellBarBackgroundHost(bar: tabBar, container: view, priority: 10)
             backgroundHost?.view.accessibilityIdentifier = "shell.background.tabs"
         }
-        backgroundHost?.layout(in: backgroundTabSurface)
+        layoutTabBackground()
         backgroundHost?.view.apply(enabled ? configuration : nil)
         backgroundHost?.view.setPlaybackActive(playbackActive && enabled)
     }

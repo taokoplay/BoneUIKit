@@ -12,8 +12,13 @@ final class ShellCapsuleTabBar: UIView {
         didSet { if oldValue != controllerIsVisible { updateIconVisibility() } }
     }
 
+    private var measuredContentSize = CGSize(width: 0, height: 56)
+
     /// Height of the capsule itself, excluding `bottomGap` and the safe area.
-    private(set) var contentHeight: CGFloat = 56
+    var contentHeight: CGFloat { measuredContentSize.height }
+    /// Width that fits the tab titles before the container accounts for the available space.
+    var preferredContentWidth: CGFloat { measuredContentSize.width }
+    var surfaceCornerRadius: CGFloat { min(bounds.height, bounds.width) / 2 }
     /// Home-indicator safe area the capsule floats above.
     var bottomInset: CGFloat = 0 {
         didSet {
@@ -30,6 +35,8 @@ final class ShellCapsuleTabBar: UIView {
     static let bottomGap: CGFloat = 8
     static let minimumContentHeight: CGFloat = 52
     private static let innerPadding: CGFloat = 6
+    private static let minimumItemWidth: CGFloat = 72
+    private static let captionSidePadding: CGFloat = 8
     private static let selectionDuration: TimeInterval = 0.22
     private static let selectionAnimationKey = "shell.capsule.selection"
     private static var usesSlidingSelection: Bool {
@@ -45,6 +52,10 @@ final class ShellCapsuleTabBar: UIView {
         let style: ShellTabBarStyle
         let material: ShellMaterial
         let showsMediaBackground: Bool
+
+        func labelMode(at index: Int) -> ShellTabLabelDisplayMode {
+            labelDisplayModes.indices.contains(index) ? labelDisplayModes[index] : style.labelDisplayMode
+        }
     }
 
     /// Material style of the capsule surface, for diagnostics and consistency tests.
@@ -108,18 +119,7 @@ final class ShellCapsuleTabBar: UIView {
             ?? UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: traitCollection)
         let selectedFont = style.selected.resolvedFont(for: .caption2, traits: traitCollection)
             ?? UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: traitCollection)
-        let hasLabels = model.items.enumerated().contains { index, item in
-            let mode = model.labelDisplayModes.indices.contains(index)
-                ? model.labelDisplayModes[index] : style.labelDisplayMode
-            return model.customContents[ObjectIdentifier(item)] == nil && mode != .never && item.title?.isEmpty == false
-        }
-        let titleHeight = hasLabels ? 2 + max(normalFont.lineHeight, selectedFont.lineHeight) : 0
-        let newHeight = max(Self.minimumContentHeight, ceil(25 + titleHeight + 16))
-        if abs(contentHeight - newHeight) > 0.1 {
-            contentHeight = newHeight
-            invalidateIntrinsicContentSize()
-            superview?.setNeedsLayout()
-        }
+        updateContentSize(for: model, normalFont: normalFont, selectedFont: selectedFont)
         buttons = ShellClassicTabButton.reconcile(buttons, with: model.items) {
             let button = ShellClassicTabButton(frame: .zero)
             button.showsSelectionPill = !Self.usesSlidingSelection
@@ -130,8 +130,7 @@ final class ShellCapsuleTabBar: UIView {
         if Self.usesSlidingSelection { selectionIndicator.backgroundColor = pillColor }
         for (index, item) in model.items.enumerated() {
             let selected = index == model.selectedIndex
-            let labelMode = model.labelDisplayModes.indices.contains(index)
-                ? model.labelDisplayModes[index] : style.labelDisplayMode
+            let labelMode = model.labelMode(at: index)
             let role = selected ? style.selected : style.normal
             let color = role.color ?? (selected ? (tintColor ?? .systemBlue) : .secondaryLabel)
             let iconColor = (selected ? style.selectedIconColor : style.normalIconColor)
@@ -151,6 +150,34 @@ final class ShellCapsuleTabBar: UIView {
         setNeedsLayout()
     }
 
+    private func updateContentSize(for model: Model, normalFont: UIFont, selectedFont: UIFont) {
+        // Measure all supported caption states so selection keeps the same tab widths.
+        var maximumCaptionWidth: CGFloat = 0
+        var hasCaptions = false
+        for (index, item) in model.items.enumerated() {
+            let mode = model.labelMode(at: index)
+            guard mode != .never, model.customContents[ObjectIdentifier(item)] == nil,
+                  let title = item.title, !title.isEmpty else { continue }
+            hasCaptions = true
+            let caption = title as NSString
+            if mode.isVisible(isSelected: false) {
+                maximumCaptionWidth = max(maximumCaptionWidth, caption.size(withAttributes: [.font: normalFont]).width)
+            }
+            if mode.isVisible(isSelected: true) {
+                maximumCaptionWidth = max(maximumCaptionWidth, caption.size(withAttributes: [.font: selectedFont]).width)
+            }
+        }
+        let captionHeight = hasCaptions ? 2 + max(normalFont.lineHeight, selectedFont.lineHeight) : 0
+        let itemWidth = max(Self.minimumItemWidth, ceil(maximumCaptionWidth) + 2 * Self.captionSidePadding)
+        let width = model.items.isEmpty ? 0 : 2 * Self.innerPadding + CGFloat(model.items.count) * itemWidth
+        let height = max(Self.minimumContentHeight, ceil(25 + captionHeight + 16))
+        let size = CGSize(width: width, height: height)
+        guard size != measuredContentSize else { return }
+        measuredContentSize = size
+        invalidateIntrinsicContentSize()
+        superview?.setNeedsLayout()
+    }
+
     func contentMode(for item: UITabBarItem) -> ShellTabBarCustomContent.Mode? {
         buttons.first { $0.itemIdentity == ObjectIdentifier(item) }?.resolvedContentMode
     }
@@ -158,6 +185,7 @@ final class ShellCapsuleTabBar: UIView {
     func discardItems() {
         buttons.forEach { $0.unmount() }
         buttons = []
+        measuredContentSize.width = 0
         model = nil
         resetSelectionIndicator()
         accessibilityElements = nil
@@ -182,20 +210,19 @@ final class ShellCapsuleTabBar: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         backdrop.frame = bounds
-        backdrop.layer.cornerRadius = min(bounds.height, bounds.width) / 2
-        backdrop.layer.cornerCurve = .continuous
-        layer.shadowPath = UIBezierPath(roundedRect: bounds,
-                                        cornerRadius: min(bounds.height, bounds.width) / 2).cgPath
+        backdrop.layer.cornerRadius = surfaceCornerRadius
+        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: surfaceCornerRadius).cgPath
         guard !buttons.isEmpty else { return }
         let height = max(0, bounds.height - max(0, bottomInset))
-        let inner = bounds.insetBy(dx: Self.innerPadding, dy: 0)
+        let padding = min(Self.innerPadding, bounds.width / 2)
+        let innerWidth = bounds.width - 2 * padding
         let count = buttons.count
         let isRTL = effectiveUserInterfaceLayoutDirection == .rightToLeft
         for (index, button) in buttons.enumerated() {
             let visualIndex = isRTL ? count - 1 - index : index
-            let left = inner.width * CGFloat(visualIndex) / CGFloat(count)
-            let right = inner.width * CGFloat(visualIndex + 1) / CGFloat(count)
-            button.frame = CGRect(x: inner.minX + left, y: bounds.minY,
+            let left = innerWidth * CGFloat(visualIndex) / CGFloat(count)
+            let right = innerWidth * CGFloat(visualIndex + 1) / CGFloat(count)
+            button.frame = CGRect(x: bounds.minX + padding + left, y: bounds.minY,
                                   width: right - left, height: height)
         }
         if Self.usesSlidingSelection { layoutSelectionIndicator() }
@@ -299,6 +326,7 @@ final class ShellCapsuleBackdrop: UIView {
         isAccessibilityElement = false
         accessibilityElementsHidden = true
         clipsToBounds = true
+        layer.cornerCurve = .continuous
         effectView.isUserInteractionEnabled = false
         effectView.clipsToBounds = false
         if #available(iOS 26.0, *) {
@@ -331,31 +359,42 @@ final class ShellCapsuleBackdrop: UIView {
     }
 
     private func refreshAppearance() {
-        let reduce = UIAccessibility.isReduceTransparencyEnabled
-        let solid = material == .solid || reduce
+        let resolvedMaterial: ShellMaterial = UIAccessibility.isReduceTransparencyEnabled ? .solid : material
+        let solid = resolvedMaterial == .solid
         backgroundColor = solid ? .secondarySystemBackground : .clear
         highlight.isHidden = !solid || showsMediaBackground
-        let wantsGlass = material == .systemGlass && !reduce
-        // 系统玻璃会绘制到视图边界之外形成边缘高光，只有回退材质需要宿主裁剪。
-        clipsToBounds = ShellMaterialRendering.clipsContent(solid ? .solid : (wantsGlass ? .systemGlass : .frostedGlass))
-        if solid {
+        clipsToBounds = ShellMaterialRendering.clipsContent(resolvedMaterial)
+
+        switch resolvedMaterial {
+        case .solid:
             effectView.effect = nil
             blurStyle = nil
-        } else if wantsGlass, #available(iOS 26.0, *) {
-            let glass = UIGlassEffect(style: .regular)
-            glass.isInteractive = false
-            effectView.effect = glass
-        } else if effectView.effect == nil || wantsGlass {
-            // `.systemDefault` means the classic bar's material; the capsule uses chrome.
-            let style: UIBlurEffect.Style = material == .systemDefault ? .systemMaterial : .systemChromeMaterial
-            if blurStyle != style {
-                effectView.effect = UIBlurEffect(style: style)
-                blurStyle = style
+        case .systemGlass:
+            if #available(iOS 26.0, *) {
+                let glass = UIGlassEffect(style: .regular)
+                glass.isInteractive = false
+                effectView.effect = glass
+                blurStyle = nil
+            } else {
+                setBlurStyle(.systemChromeMaterial)
             }
+        case .systemDefault:
+            setBlurStyle(.systemMaterial)
+        case .frostedGlass:
+            setBlurStyle(.systemThinMaterial)
+        case .automatic:
+            setBlurStyle(.systemChromeMaterial)
         }
-        // A media background keeps the capsule translucent so the canvas stays visible.
-        effectView.alpha = showsMediaBackground ? 0.85 : 1
+
+        // The compatibility blur needs full opacity to sample the contents behind it.
+        effectView.alpha = showsMediaBackground && material != .frostedGlass ? 0.85 : 1
         setNeedsLayout()
+    }
+
+    private func setBlurStyle(_ style: UIBlurEffect.Style) {
+        guard blurStyle != style || !(effectView.effect is UIBlurEffect) else { return }
+        effectView.effect = UIBlurEffect(style: style)
+        blurStyle = style
     }
 
     @objc private func reduceTransparencyDidChange() {
@@ -366,6 +405,16 @@ final class ShellCapsuleBackdrop: UIView {
         super.layoutSubviews()
         effectView.frame = bounds
         let pixel = 1 / max(1, window?.screen.scale ?? traitCollection.displayScale)
+        if blurStyle == .systemThinMaterial {
+            let color = traitCollection.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(0.24)
+                : UIColor.black.withAlphaComponent(0.12)
+            layer.borderColor = color.cgColor
+            layer.borderWidth = pixel
+        } else {
+            layer.borderColor = nil
+            layer.borderWidth = 0
+        }
         highlight.frame = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: pixel * 2)
     }
 
