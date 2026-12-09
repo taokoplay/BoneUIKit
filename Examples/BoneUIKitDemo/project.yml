@@ -18,10 +18,9 @@ targets:
   BoneUIKitDemo:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources: [Sources, Resources]
     dependencies:
       - package: BoneUIKit
-      - package: BonePopoverKit
     info:
       path: Info.plist
       properties:
@@ -31,12 +30,13 @@ targets:
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations:
             UIWindowSceneSessionRoleApplication:
-              - UISceneConfigurationName: Reader
+              - UISceneConfigurationName: Component Catalog
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
       base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_BUNDLE_IDENTIFIER: com.taokoplay.BoneUIKitDemo
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1

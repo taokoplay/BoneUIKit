@@ -1,0 +1,135 @@
+{
+  "baselineGitCommit": "a88c794b46bf298facde4e587c00dadcc484308a",
+  "compiledRawInputSHA256": {
+    "A": "21f241d6b906b7ed04c30e07677c774dbd37630784c779ee3c2e041f4c1fe25c",
+    "B": "aa660f7f6dbbecdf4b862c46ef7a700c9eb0a6707c8455f700f08ece696bdeb3"
+  },
+  "P95Columns": [
+    "baseline",
+    "candidate",
+    "medianPairedDelta",
+    "lowerCandidateRounds",
+    "pairedRounds"
+  ],
+  "units": "Zoom ms, controls microseconds",
+  "results": {
+    "physical": {
+      "device": "iPhone 13 Pro",
+      "runtime": "iOS 26.5",
+      "status": "unavailable",
+      "launches": 0,
+      "removalVerified": null,
+      "cause": "Physical lock gate: passcodeRequired=true at measurement preflight. Display query also returned CoreDeviceError 4000 (remoteService unavailable)."
+    },
+    "simulator": {
+      "device": "iPhone 18 Pro Max",
+      "runtime": "iOS 27.0",
+      "status": "success",
+      "launches": 1,
+      "removalVerified": true,
+      "completeZoomCyclePairs": 100,
+      "host1mLoadRange": [
+        49.1396484375,
+        132.525390625
+      ],
+      "p95": {
+        "zoom.layout": [
+          2.30225,
+          1.181666,
+          -1.120584,
+          4,
+          5
+        ],
+        "zoom.sync": [
+          22.348667,
+          8.35875,
+          -9.5545,
+          5,
+          5
+        ],
+        "zoom.firstMovingFrame": [
+          40.123125,
+          33.49225,
+          -0.099875,
+          4,
+          5
+        ],
+        "zoom.shownReady": [
+          381.544541,
+          353.699041,
+          0.039333,
+          2,
+          5
+        ],
+        "zoom.shownFirstTick": [
+          396.6795,
+          366.645458,
+          -0.293292,
+          3,
+          5
+        ],
+        "tabsReselect": [
+          45.667,
+          22.625,
+          -21.375,
+          5,
+          5
+        ],
+        "tabsStride": [
+          905.875,
+          898.25,
+          -5.501,
+          4,
+          5
+        ],
+        "tabsVisible": [
+          705.667,
+          550.416,
+          -178.791,
+          5,
+          5
+        ],
+        "toggle": [
+          1434.792,
+          1101.375,
+          -373.375,
+          5,
+          5
+        ]
+      },
+      "tabsStrideP50": {
+        "A": 357.1665,
+        "B": 412.7915,
+        "pairedMedianDelta": 42.5205,
+        "lowerCandidateRounds": 2
+      }
+    },
+    "simulator-tabsStride": {
+      "device": "iPhone 18 Pro Max",
+      "runtime": "iOS 27.0",
+      "status": "success",
+      "launches": 1,
+      "removalVerified": true,
+      "completeZoomCyclePairs": 0,
+      "host1mLoadRange": [
+        42.29296875,
+        77.345703125
+      ],
+      "p95": {
+        "tabsStride": [
+          969.25,
+          903.417,
+          -66.75,
+          5,
+          5
+        ]
+      },
+      "tabsStrideP50": {
+        "A": 446.229,
+        "B": 416.5835,
+        "pairedMedianDelta": -18.771,
+        "lowerCandidateRounds": 3
+      }
+    }
+  }
+}

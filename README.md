@@ -1,8 +1,9 @@
 # BoneUIKit
 
-在 App target 链接 `BoneUIKit`，业务 Swift 文件统一写 `import BoneUIKit`，即可使用 Shell、Table、Tabs、Slider、ZoomImage 和原生 UIKit 类型。适用于 iOS / iPadOS 15 及以上。当前构建基线为 Xcode 27.1，包使用 Swift tools 5.9、Swift 5 语言模式。
+在 App target 链接 `BoneUIKit`，业务 Swift 文件统一写 `import BoneUIKit`，即可使用 Shell、Table、Tabs、Slider、Switch、ZoomImage 和原生 UIKit 类型。适用于 iOS / iPadOS 15 及以上。当前构建基线为 Xcode 27.1，包使用 Swift tools 5.9、Swift 5 语言模式。
 
 源码和测试目录按职责命名为 `Shell`、`Table`、`Tabs`、`Slider`、`ZoomImage`。例如，页内标签的实现位于 `Sources/Tabs`，对应测试位于 `Tests/Tabs`。
+独立控件 `BoneSwitch` 位于 `Sources/Slider/Switch`，由 `BoneSliderKit` 与 `BoneUIKit` 产品公开。
 
 ## 接入
 
@@ -22,6 +23,7 @@ Xcode → File → Add Package Dependencies → Add Local，选择本仓目录�
 | 设置列表、网格、追加加载 | `let list = BoneTableView(frame: .zero, style: .insetGrouped)` |
 | 页内选择 | `let tabs = BoneTabsView(titles: ["目录", "书签"])` |
 | 数值及进度 | `let slider = BoneSlider(frame: .zero, mode: .slide, defaultValue: 0)` |
+| 开关 | `let control = BoneSwitch(isOn: true)` |
 | 图片缩放与交互关闭 | `BoneZoom.present(image: image, from: self, sourceView: thumbnail)` |
 
 ```swift
@@ -42,11 +44,22 @@ func readingControls(onTab: @escaping (Int) -> Void) -> UIStackView {
 }
 ```
 
-组件默认采用 UIKit 语义色，样式按实例设置。书架把 `BoneTableView` 通过 `registerPrimaryScrollView(_:)` 注册到 Shell。导航菜单可接收任意 `UIMenu`。需要独立窗口、菜单或 Sheet 的 App 自行添加 `BonePopoverKit`。Demo 将该包锁定到 `0.6.1`。
+组件默认采用 UIKit 语义色，样式按实例设置。宿主可通过 `registerPrimaryScrollView(_:)` 将列表注册到 Shell。导航菜单可接收 `UIMenu`。需要独立窗口、菜单或 Sheet 的 App 可另行添加 `BonePopoverKit`。
 
 ## 运行与验证
 
-打开 [组合 Demo 工程](Examples/BoneUIKitDemo/BoneUIKitDemo.xcodeproj/project.pbxproj) 所在的 `.xcodeproj`，运行 `BoneUIKitDemo` scheme。书架右上角可倒序排列，阅读设置可以切换页签风格并调整字号。点书名可以从裁剪缩略图打开完整封面。XcodeGen 工程定义和重新生成命令如下。
+打开 [BoneUIKitDemo 工程](Examples/BoneUIKitDemo/BoneUIKitDemo.xcodeproj/project.pbxproj) 并运行 `BoneUIKitDemo` scheme。首页列出六个组件，每个组件有独立的预览与可展开的参数分组。参数名对应 SDK API，选择值后可观察预览或读取事件状态，点「恢复默认参数」可重置当前页。
+
+| 组件 | 参数案例 |
+| --- | --- |
+| Shell | 页面、导航、标签栏、分栏、按钮与材质，以及媒体背景、播放和缓存 |
+| Table | 表格与集合、加载与分页、状态文案、卡片、附件、滚动和布局 |
+| Tabs | 模式、条目 ID、纯文本与富文本、图标、选中、回调及完整外观 |
+| Slider | 滑动与步进、填充样式、范围、步长、值、缓冲、刻度和回调 |
+| Switch | 布尔状态、用户事件、静默设值和开关外观 |
+| ZoomImage | 来源与承载几何、`BoneZoomConfiguration`、高清替换、长按回调和关闭 |
+
+XcodeGen 工程定义位于 `Examples/BoneUIKitDemo/project.yml`。`BoneUIKitDemo` scheme 同时包含 SDK 回归测试与组件目录的 UI 测试。
 
 ```sh
 xcodegen generate --spec Examples/BoneUIKitDemo/project.yml --project Examples/BoneUIKitDemo

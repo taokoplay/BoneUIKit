@@ -1,0 +1,114 @@
+{
+  "probeSourceSHA256": "4f5a6f53b60ec5c0b815198a351754dc05b75c74ca2538ca4811e271f5015bc5",
+  "legacyDelegateIdentityNote": "interceptorMounted 仅比较 delegate 与标签栏控制器本身的对象身份。修复后，delegate 指向附件选择代理。",
+  "runs": [
+    {
+      "before": {
+        "background": {
+          "afterResetAndReapply": "ready",
+          "cancelledPhase": "failed",
+          "inFlightBeforeReset": 1,
+          "reappliedPhase": "failed",
+          "requestCountAfterFullReset": 2,
+          "requestCountAfterReapply": 1,
+          "requestCountBeforeReapply": 1
+        },
+        "completed": true,
+        "legacyTabDelegate": {
+          "afterAllowed": true,
+          "beforeAllowed": false,
+          "beforeOptional": true,
+          "duringOptional": false,
+          "interceptorMounted": true,
+          "newHostSelections": 1,
+          "replaced": true,
+          "sdkActionsAfter": 1,
+          "sdkActionsBefore": 1
+        },
+        "os": "18.6",
+        "realWindow": true,
+        "run": "1b8d9f6a-541e-4b6c-ac94-29e99bc04a68"
+      },
+      "after": {
+        "background": {
+          "afterResetAndReapply": "ready",
+          "cancelledPhase": "failed",
+          "inFlightBeforeReset": 1,
+          "reappliedPhase": "ready",
+          "requestCountAfterFullReset": 3,
+          "requestCountAfterReapply": 2,
+          "requestCountBeforeReapply": 1
+        },
+        "completed": true,
+        "legacyTabDelegate": {
+          "afterAllowed": false,
+          "beforeAllowed": false,
+          "beforeOptional": true,
+          "duringOptional": true,
+          "interceptorMounted": false,
+          "newHostSelections": 0,
+          "replaced": false,
+          "sdkActionsAfter": 2,
+          "sdkActionsBefore": 1
+        },
+        "os": "18.6",
+        "realWindow": true,
+        "run": "1d234868-98bb-4d01-bd1d-701c0e4a6366"
+      }
+    },
+    {
+      "before": {
+        "background": {
+          "afterResetAndReapply": "ready",
+          "cancelledPhase": "failed",
+          "inFlightBeforeReset": 1,
+          "reappliedPhase": "failed",
+          "requestCountAfterFullReset": 2,
+          "requestCountAfterReapply": 1,
+          "requestCountBeforeReapply": 1
+        },
+        "completed": true,
+        "edge": {
+          "classicBefore": false,
+          "effectiveAfter": false,
+          "floatingHidden": true,
+          "hostPreferenceAfter": true
+        },
+        "nativeSlot": {
+          "afterStyleRefresh": false,
+          "installed": true,
+          "sdkAccessoryCount": 0
+        },
+        "os": "26.0",
+        "realWindow": true,
+        "run": "5d25bca3-6240-419d-8542-1e0d096ba5f3"
+      },
+      "after": {
+        "background": {
+          "afterResetAndReapply": "ready",
+          "cancelledPhase": "failed",
+          "inFlightBeforeReset": 1,
+          "reappliedPhase": "ready",
+          "requestCountAfterFullReset": 3,
+          "requestCountAfterReapply": 2,
+          "requestCountBeforeReapply": 1
+        },
+        "completed": true,
+        "edge": {
+          "classicBefore": false,
+          "effectiveAfter": true,
+          "floatingHidden": true,
+          "hostPreferenceAfter": true
+        },
+        "nativeSlot": {
+          "afterStyleRefresh": true,
+          "installed": true,
+          "sdkAccessoryCount": 0
+        },
+        "os": "26.0",
+        "realWindow": true,
+        "run": "92e3156b-7b4e-4159-81ce-f041d9935e38"
+      }
+    }
+  ]
+}

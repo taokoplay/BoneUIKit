@@ -7,15 +7,17 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		047D3B19F8DC41F204FCA651 /* ComponentCatalogUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EB70BBB8C35F66BF592AE80 /* ComponentCatalogUITests.swift */; };
 		0985E2EFEBB798D749CFD22A /* CellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8895CDA401192589316E071 /* CellTests.swift */; };
 		0C182E0C6B66315AAF33A361 /* NavButtonAppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37C1E5FC55D2117E639AA4B5 /* NavButtonAppearanceTests.swift */; };
 		0E82C3B1D8EFC29D8DFE8BE4 /* CapsuleBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E24661040BFE56D0F40BC0EB /* CapsuleBarTests.swift */; };
 		188ECB74862BC5BF43274378 /* TabIconContentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03BB21D3EE24FF416E265715 /* TabIconContentTests.swift */; };
 		195BFED71DBAC46A3687903D /* BoneUIKit in Frameworks */ = {isa = PBXBuildFile; productRef = 34BA0FF3452C1241DEE981E5 /* BoneUIKit */; };
-		1BE4653815A3F953C4049EAE /* SettingsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E31DB90C9F67F9F9F351AB9D /* SettingsPanel.swift */; };
 		1F790F35BC7507D9050791F2 /* ParsingBookSourceTabsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FD0281F11897D27655EE6E /* ParsingBookSourceTabsTests.swift */; };
+		29EF7DE6A2D1E8357EB6A3C4 /* ComponentCatalogListController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C34143C53E252E709FA3E375 /* ComponentCatalogListController.swift */; };
 		2C32753E046E5434A38AA020 /* BoneSliderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D6DBD636F16296B8977474F /* BoneSliderTests.swift */; };
-		41E5419075F91EB8AE3D41F0 /* BonePopoverKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4E392E21AAB208E6BD98B8B4 /* BonePopoverKit */; };
+		6E2D87F888954064A20FA5E1 /* BoneSwitchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C01B88131B74109AB101841 /* BoneSwitchTests.swift */; };
+		33E79989909BF0A28B20E498 /* TableDemoListController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40916090E553C9CDFB3BD98C /* TableDemoListController.swift */; };
 		481A7C6A65228042363AFC2C /* NavButtonLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16DD3C85E287D47E587BD665 /* NavButtonLayoutTests.swift */; };
 		506A90B9D9C6B7A1D08A8C41 /* UnifiedBackgroundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 494E4EFE881B6B763798395F /* UnifiedBackgroundTests.swift */; };
 		509CAE7849112E895EF214CD /* MaterialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 278365CC3FBE9D2397A6279C /* MaterialTests.swift */; };
@@ -25,26 +27,32 @@
 		6B3A430B9B81EBED63D717B9 /* ReservedRegionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346CF3A1AA1567A6203DD62F /* ReservedRegionTests.swift */; };
 		6C7ABE0C79F7428DEDB10FE6 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDE2E75888F828511A93828E /* App.swift */; };
 		7724514B3B7B2598C20DE625 /* NavigationActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB88E2EEC4E32066B861817 /* NavigationActionTests.swift */; };
+		89085A95E057F02538474736 /* ComponentTableDemoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1272880DA2C3D5BCD647E90 /* ComponentTableDemoTests.swift */; };
 		8F0BF94245C8ABBA55EBFC97 /* TabLabelDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F92ACFDC3DD096BAAC8787 /* TabLabelDisplayTests.swift */; };
 		90E66262E045A2DB7D25E9E3 /* LoadControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D38AE0E0736D7374A0E015 /* LoadControllerTests.swift */; };
-		9C1B7E13BAF340570A5E8B7D /* ShelfController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 728CC049B4C990E2D9CE1930 /* ShelfController.swift */; };
 		A03FC5A2108A74AC23A1FE9B /* IntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B58CE5858A5E0C275B85723E /* IntegrationTests.swift */; };
-		A31ABDF3D6428FBC84011B81 /* CoverController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D6BECBB182C8BEF18DE1817 /* CoverController.swift */; };
+		A249505DCD0CC146B39F4A67 /* ComponentDemoInfoController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0881B5851E02D3ED3B6EF1 /* ComponentDemoInfoController.swift */; };
+		A5A39DB49F4DECF35632D263 /* ShellDemoInfoController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02776D1D95037A8E774A1D6D /* ShellDemoInfoController.swift */; };
+		A7357D052C4BF4CBC7BFF281 /* DemoParameters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B950C6BE79032110BD1D51A /* DemoParameters.swift */; };
+		B34DD16D4B9950C774718847 /* TabsDemoInfoController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD47D9D286EE0DE439547063 /* TabsDemoInfoController.swift */; };
 		B7F66460BFF57146C08D7AF1 /* SliderScaleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C3B54B68D780F1860F94793 /* SliderScaleTests.swift */; };
 		BBF2965CCF8ED23160BA802C /* BoneTabsViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 617CD3498841705F35CA3D4F /* BoneTabsViewTests.swift */; };
 		BCDE448241C4F759568CF1A4 /* BonePopoverKit in Frameworks */ = {isa = PBXBuildFile; productRef = E1F01E431FE992AB5AD66D6F /* BonePopoverKit */; };
-		BD2B6F0B1A7610E982697467 /* ShowcaseUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B46A73646D89D94567C5A8CF /* ShowcaseUITests.swift */; };
 		BEB56B0FCAE36D45B5A8593E /* BarPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E516E4B13FA554E8152514A /* BarPresentationTests.swift */; };
 		BF7725F777DC777A3D25E2B7 /* ViewIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71339258FEA707C2FBDDA0AE /* ViewIntegrationTests.swift */; };
 		D0824FCDE6F0DA7E1D129D26 /* BoneUIKit in Frameworks */ = {isa = PBXBuildFile; productRef = A26B91EB75766FE3D7A74EDF /* BoneUIKit */; };
 		D68F22DFD71FD673E23C9068 /* ShellRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D478CBBB599FFE8BDA0D14 /* ShellRulesTests.swift */; };
 		D80233302A4B7A09ABCA00A9 /* TabBarAccessoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94D7712539F8777EB5A93FF /* TabBarAccessoryTests.swift */; };
 		DC587E8E18D6CA612880DAAE /* AnimatedTabAccessoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEDD3EA281B0944C6E578D94 /* AnimatedTabAccessoryTests.swift */; };
+		DE00F491916082EF4E3F309C /* ZoomDemoInfoController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EB0C71190348DC859E52041 /* ZoomDemoInfoController.swift */; };
 		E05DA515AF958BAA14A78C13 /* ViewportAdaptationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7067FD1348A6C9C60B2DD209 /* ViewportAdaptationTests.swift */; };
 		E9A4D6BFC6BC452117E17DE6 /* LayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DB56FEA4070C1478F68FB3C /* LayoutTests.swift */; };
 		EA34C26AF63DE4D74330C87C /* TabSelectedIconTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD8818711ADA968342520CA /* TabSelectedIconTests.swift */; };
+		EA611C2ADD3B9A23741AEC15 /* SliderDemoInfoController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF769F72BA29F6A94210C3EA /* SliderDemoInfoController.swift */; };
+		82457095845C452C8FFF68B4 /* SwitchDemoInfoController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A86C1AC6238C4600A9D6AD5B /* SwitchDemoInfoController.swift */; };
 		ED5C8C35B80AA5F3C40BE8AD /* HostedTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F34BC4E0DFAC4DD2BA4DC86 /* HostedTabs.swift */; };
 		EFB653AF34C5BFB983591F14 /* ZoomImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6690FBD1A0DB0940CFA77D6 /* ZoomImageTests.swift */; };
+		FA5E7B6B206ACAA8968BA572 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 73147088E1C422B0FE492CFC /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -65,6 +73,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		02776D1D95037A8E774A1D6D /* ShellDemoInfoController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellDemoInfoController.swift; sourceTree = "<group>"; };
 		03BB21D3EE24FF416E265715 /* TabIconContentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabIconContentTests.swift; sourceTree = "<group>"; };
 		09D478CBBB599FFE8BDA0D14 /* ShellRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellRulesTests.swift; sourceTree = "<group>"; };
 		0F34BC4E0DFAC4DD2BA4DC86 /* HostedTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostedTabs.swift; sourceTree = "<group>"; };
@@ -75,32 +84,40 @@
 		346CF3A1AA1567A6203DD62F /* ReservedRegionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReservedRegionTests.swift; sourceTree = "<group>"; };
 		37C1E5FC55D2117E639AA4B5 /* NavButtonAppearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavButtonAppearanceTests.swift; sourceTree = "<group>"; };
 		3E516E4B13FA554E8152514A /* BarPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarPresentationTests.swift; sourceTree = "<group>"; };
+		40916090E553C9CDFB3BD98C /* TableDemoListController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TableDemoListController.swift; sourceTree = "<group>"; };
 		480D9DC3CD6130BB408D0A26 /* BoneUIKitDemo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BoneUIKitDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		494E4EFE881B6B763798395F /* UnifiedBackgroundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnifiedBackgroundTests.swift; sourceTree = "<group>"; };
 		496DE2AA451EE2FC9A88C938 /* BackgroundEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundEngineTests.swift; sourceTree = "<group>"; };
 		4D6DBD636F16296B8977474F /* BoneSliderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoneSliderTests.swift; sourceTree = "<group>"; };
+		1C01B88131B74109AB101841 /* BoneSwitchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoneSwitchTests.swift; sourceTree = "<group>"; };
+		5B950C6BE79032110BD1D51A /* DemoParameters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoParameters.swift; sourceTree = "<group>"; };
 		617CD3498841705F35CA3D4F /* BoneTabsViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoneTabsViewTests.swift; sourceTree = "<group>"; };
 		6CD8818711ADA968342520CA /* TabSelectedIconTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabSelectedIconTests.swift; sourceTree = "<group>"; };
 		6DB88E2EEC4E32066B861817 /* NavigationActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationActionTests.swift; sourceTree = "<group>"; };
+		6EB0C71190348DC859E52041 /* ZoomDemoInfoController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomDemoInfoController.swift; sourceTree = "<group>"; };
+		6EB70BBB8C35F66BF592AE80 /* ComponentCatalogUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentCatalogUITests.swift; sourceTree = "<group>"; };
 		7067FD1348A6C9C60B2DD209 /* ViewportAdaptationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewportAdaptationTests.swift; sourceTree = "<group>"; };
 		71339258FEA707C2FBDDA0AE /* ViewIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewIntegrationTests.swift; sourceTree = "<group>"; };
-		728CC049B4C990E2D9CE1930 /* ShelfController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShelfController.swift; sourceTree = "<group>"; };
+		73147088E1C422B0FE492CFC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		783739572EEEFE28FC1E8A06 /* BoneUIKitDemoUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BoneUIKitDemoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		791E7D50F10E079892ACECE8 /* BoneUIKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BoneUIKit; path = ../..; sourceTree = SOURCE_ROOT; };
-		8D6BECBB182C8BEF18DE1817 /* CoverController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverController.swift; sourceTree = "<group>"; };
 		8DB56FEA4070C1478F68FB3C /* LayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutTests.swift; sourceTree = "<group>"; };
+		A1272880DA2C3D5BCD647E90 /* ComponentTableDemoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentTableDemoTests.swift; sourceTree = "<group>"; };
 		A7F92ACFDC3DD096BAAC8787 /* TabLabelDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabLabelDisplayTests.swift; sourceTree = "<group>"; };
 		A8895CDA401192589316E071 /* CellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CellTests.swift; sourceTree = "<group>"; };
 		AEDD3EA281B0944C6E578D94 /* AnimatedTabAccessoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimatedTabAccessoryTests.swift; sourceTree = "<group>"; };
 		B3D38AE0E0736D7374A0E015 /* LoadControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadControllerTests.swift; sourceTree = "<group>"; };
-		B46A73646D89D94567C5A8CF /* ShowcaseUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowcaseUITests.swift; sourceTree = "<group>"; };
 		B58CE5858A5E0C275B85723E /* IntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationTests.swift; sourceTree = "<group>"; };
 		B6690FBD1A0DB0940CFA77D6 /* ZoomImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomImageTests.swift; sourceTree = "<group>"; };
+		C34143C53E252E709FA3E375 /* ComponentCatalogListController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentCatalogListController.swift; sourceTree = "<group>"; };
 		CF01F54F68AAEBDFEA226E0B /* BarStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BarStyleTests.swift; sourceTree = "<group>"; };
+		DD47D9D286EE0DE439547063 /* TabsDemoInfoController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabsDemoInfoController.swift; sourceTree = "<group>"; };
 		DDE2E75888F828511A93828E /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		DF0881B5851E02D3ED3B6EF1 /* ComponentDemoInfoController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComponentDemoInfoController.swift; sourceTree = "<group>"; };
+		DF769F72BA29F6A94210C3EA /* SliderDemoInfoController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SliderDemoInfoController.swift; sourceTree = "<group>"; };
+		A86C1AC6238C4600A9D6AD5B /* SwitchDemoInfoController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchDemoInfoController.swift; sourceTree = "<group>"; };
 		DFE61D14B575321ED0BC1CBC /* BoneUIKitDemoTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BoneUIKitDemoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E24661040BFE56D0F40BC0EB /* CapsuleBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapsuleBarTests.swift; sourceTree = "<group>"; };
-		E31DB90C9F67F9F9F351AB9D /* SettingsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPanel.swift; sourceTree = "<group>"; };
 		E3FD0281F11897D27655EE6E /* ParsingBookSourceTabsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsingBookSourceTabsTests.swift; sourceTree = "<group>"; };
 		F94D7712539F8777EB5A93FF /* TabBarAccessoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarAccessoryTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -120,7 +137,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				D0824FCDE6F0DA7E1D129D26 /* BoneUIKit in Frameworks */,
-				41E5419075F91EB8AE3D41F0 /* BonePopoverKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -133,6 +149,30 @@
 				B6690FBD1A0DB0940CFA77D6 /* ZoomImageTests.swift */,
 			);
 			path = ZoomImage;
+			sourceTree = "<group>";
+		};
+		0AEE5D5CC0ADD890687DEBF2 /* ComponentDemos */ = {
+			isa = PBXGroup;
+			children = (
+				C34143C53E252E709FA3E375 /* ComponentCatalogListController.swift */,
+				DF0881B5851E02D3ED3B6EF1 /* ComponentDemoInfoController.swift */,
+				5B950C6BE79032110BD1D51A /* DemoParameters.swift */,
+				02776D1D95037A8E774A1D6D /* ShellDemoInfoController.swift */,
+				DF769F72BA29F6A94210C3EA /* SliderDemoInfoController.swift */,
+				A86C1AC6238C4600A9D6AD5B /* SwitchDemoInfoController.swift */,
+				40916090E553C9CDFB3BD98C /* TableDemoListController.swift */,
+				DD47D9D286EE0DE439547063 /* TabsDemoInfoController.swift */,
+				6EB0C71190348DC859E52041 /* ZoomDemoInfoController.swift */,
+			);
+			path = ComponentDemos;
+			sourceTree = "<group>";
+		};
+		2E02E29F14B05A7DD9BE58B5 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				73147088E1C422B0FE492CFC /* Assets.xcassets */,
+			);
+			path = Resources;
 			sourceTree = "<group>";
 		};
 		36D7B10292538BFFB6AC35B1 /* Products */ = {
@@ -163,6 +203,7 @@
 			isa = PBXGroup;
 			children = (
 				E5F17DAEDF0B2F025DBC0F44 /* Packages */,
+				2E02E29F14B05A7DD9BE58B5 /* Resources */,
 				E03FB5E96185438D04C2C599 /* Sources */,
 				B2B90F7F2671DFF1D958409C /* Tests */,
 				FE24C1FE1ADDAC7901610A92 /* Tests */,
@@ -174,6 +215,7 @@
 		B2B90F7F2671DFF1D958409C /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				A1272880DA2C3D5BCD647E90 /* ComponentTableDemoTests.swift */,
 				B58CE5858A5E0C275B85723E /* IntegrationTests.swift */,
 			);
 			path = Tests;
@@ -183,6 +225,7 @@
 			isa = PBXGroup;
 			children = (
 				4D6DBD636F16296B8977474F /* BoneSliderTests.swift */,
+				1C01B88131B74109AB101841 /* BoneSwitchTests.swift */,
 				2C3B54B68D780F1860F94793 /* SliderScaleTests.swift */,
 			);
 			path = Slider;
@@ -224,9 +267,7 @@
 			isa = PBXGroup;
 			children = (
 				DDE2E75888F828511A93828E /* App.swift */,
-				8D6BECBB182C8BEF18DE1817 /* CoverController.swift */,
-				E31DB90C9F67F9F9F351AB9D /* SettingsPanel.swift */,
-				728CC049B4C990E2D9CE1930 /* ShelfController.swift */,
+				0AEE5D5CC0ADD890687DEBF2 /* ComponentDemos */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -255,7 +296,7 @@
 		FE606F91013DD1902BAFB4E4 /* UITests */ = {
 			isa = PBXGroup;
 			children = (
-				B46A73646D89D94567C5A8CF /* ShowcaseUITests.swift */,
+				6EB70BBB8C35F66BF592AE80 /* ComponentCatalogUITests.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -268,6 +309,7 @@
 			buildConfigurationList = 6E44F493A156F39CFB730A99 /* Build configuration list for PBXNativeTarget "BoneUIKitDemo" */;
 			buildPhases = (
 				38B4BDAF3ED9BC782B7D46A0 /* Sources */,
+				5E8DF2C8FB99332302CABAE1 /* Resources */,
 				B179AD3C1D3863ABBD2A2235 /* Frameworks */,
 			);
 			buildRules = (
@@ -277,7 +319,6 @@
 			name = BoneUIKitDemo;
 			packageProductDependencies = (
 				A26B91EB75766FE3D7A74EDF /* BoneUIKit */,
-				4E392E21AAB208E6BD98B8B4 /* BonePopoverKit */,
 			);
 			productName = BoneUIKitDemo;
 			productReference = 480D9DC3CD6130BB408D0A26 /* BoneUIKitDemo.app */;
@@ -361,15 +402,32 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		5E8DF2C8FB99332302CABAE1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA5E7B6B206ACAA8968BA572 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		38B4BDAF3ED9BC782B7D46A0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				6C7ABE0C79F7428DEDB10FE6 /* App.swift in Sources */,
-				A31ABDF3D6428FBC84011B81 /* CoverController.swift in Sources */,
-				1BE4653815A3F953C4049EAE /* SettingsPanel.swift in Sources */,
-				9C1B7E13BAF340570A5E8B7D /* ShelfController.swift in Sources */,
+				29EF7DE6A2D1E8357EB6A3C4 /* ComponentCatalogListController.swift in Sources */,
+				A249505DCD0CC146B39F4A67 /* ComponentDemoInfoController.swift in Sources */,
+				A7357D052C4BF4CBC7BFF281 /* DemoParameters.swift in Sources */,
+				A5A39DB49F4DECF35632D263 /* ShellDemoInfoController.swift in Sources */,
+				EA611C2ADD3B9A23741AEC15 /* SliderDemoInfoController.swift in Sources */,
+				82457095845C452C8FFF68B4 /* SwitchDemoInfoController.swift in Sources */,
+				33E79989909BF0A28B20E498 /* TableDemoListController.swift in Sources */,
+				B34DD16D4B9950C774718847 /* TabsDemoInfoController.swift in Sources */,
+				DE00F491916082EF4E3F309C /* ZoomDemoInfoController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -377,7 +435,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BD2B6F0B1A7610E982697467 /* ShowcaseUITests.swift in Sources */,
+				047D3B19F8DC41F204FCA651 /* ComponentCatalogUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -390,9 +448,11 @@
 				BEB56B0FCAE36D45B5A8593E /* BarPresentationTests.swift in Sources */,
 				51CD76F635C9E729EB0D30C1 /* BarStyleTests.swift in Sources */,
 				2C32753E046E5434A38AA020 /* BoneSliderTests.swift in Sources */,
+				6E2D87F888954064A20FA5E1 /* BoneSwitchTests.swift in Sources */,
 				BBF2965CCF8ED23160BA802C /* BoneTabsViewTests.swift in Sources */,
 				0E82C3B1D8EFC29D8DFE8BE4 /* CapsuleBarTests.swift in Sources */,
 				0985E2EFEBB798D749CFD22A /* CellTests.swift in Sources */,
+				89085A95E057F02538474736 /* ComponentTableDemoTests.swift in Sources */,
 				ED5C8C35B80AA5F3C40BE8AD /* HostedTabs.swift in Sources */,
 				A03FC5A2108A74AC23A1FE9B /* IntegrationTests.swift in Sources */,
 				E9A4D6BFC6BC452117E17DE6 /* LayoutTests.swift in Sources */,
@@ -723,11 +783,6 @@
 		34BA0FF3452C1241DEE981E5 /* BoneUIKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = BoneUIKit;
-		};
-		4E392E21AAB208E6BD98B8B4 /* BonePopoverKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 51D9E9FFAF317C33CBAB5DC9 /* XCRemoteSwiftPackageReference "BonePopoverKit" */;
-			productName = BonePopoverKit;
 		};
 		A26B91EB75766FE3D7A74EDF /* BoneUIKit */ = {
 			isa = XCSwiftPackageProductDependency;

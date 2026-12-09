@@ -30,7 +30,7 @@
 			<array>
 				<dict>
 					<key>UISceneConfigurationName</key>
-					<string>Reader</string>
+					<string>Component Catalog</string>
 					<key>UISceneDelegateClassName</key>
 					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
 				</dict>

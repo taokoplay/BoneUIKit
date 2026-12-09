@@ -4,7 +4,7 @@ import BoneUIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        UISceneConfiguration(name: "Reader", sessionRole: session.role)
+        UISceneConfiguration(name: "Component Catalog", sessionRole: session.role)
     }
 }
 
@@ -19,12 +19,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
     }
 
-    static func makeRoot() -> BoneTabBarController {
-        let shelf = BoneNavigationController(rootViewController: ShelfController())
-        let covers = BoneNavigationController(rootViewController: CoverController())
-        return BoneTabBarController(tabs: [
-            ShellTab(id: "shelf", title: "书架", symbol: "books.vertical", root: shelf),
-            ShellTab(id: "art", title: "封面", symbol: "photo", root: covers)
-        ])
+    static func makeRoot() -> BoneNavigationController {
+        BoneNavigationController(rootViewController: ComponentCatalogListController())
     }
 }
