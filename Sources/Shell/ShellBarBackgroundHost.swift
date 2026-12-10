@@ -17,21 +17,25 @@ final class ShellBarBackgroundHost {
     }
 
     func layout(in bar: UIView) {
-        var top: CGFloat = 0
-        if extendsToStatusArea, bar.bounds.width > bar.bounds.height, let container = container {
-            let frame = bar.convert(bar.bounds, to: container)
-            top = max(0, min(container.safeAreaInsets.top, frame.minY - container.bounds.minY))
-        }
         guard let parent = bar.superview else { return }
-        // A bar manages its own subviews. Keep media as its sibling so UIKit's
-        // foreground content is never covered or reordered by our background.
-        var frame = bar.convert(bar.bounds, to: parent)
-        frame.origin.y -= top
-        frame.size.height += top
-        if view.superview !== parent { parent.insertSubview(view, belowSubview: bar) }
+        let bounds = bar.bounds
+        var frame = bar.convert(bounds, to: parent)
+        if extendsToStatusArea, bounds.width > bounds.height, let container {
+            let yInContainer = parent === container ? frame.minY : bar.convert(bounds, to: container).minY
+            let top = max(0, min(container.safeAreaInsets.top, yInContainer - container.bounds.minY))
+            frame.origin.y -= top
+            frame.size.height += top
+        }
+
+        // A bar manages its own subviews. Keep the background immediately behind it as a sibling.
+        let siblings = parent.subviews
+        let isBehindBar = siblings.firstIndex(where: { $0 === bar }).map {
+            $0 > 0 && siblings[$0 - 1] === view
+        } ?? false
+        if !isBehindBar { parent.insertSubview(view, belowSubview: bar) }
         if view.frame != frame { view.frame = frame }
-        parent.insertSubview(view, belowSubview: bar)
-        view.isHidden = bar.isHidden
+        if view.isHidden != bar.isHidden { view.isHidden = bar.isHidden }
+        else { ShellBackgroundPlaybackBudget.rebalance() }
     }
 
     static func navigationAppearance() -> UINavigationBarAppearance {

@@ -28,12 +28,9 @@ public enum ShellBackgroundPlaybackBudget {
 private final class ShellBackgroundPlaybackCoordinator {
     private final class Entry {
         weak var view: ShellBackgroundView?
-        let order: UInt64
-        init(_ view: ShellBackgroundView, order: UInt64) { self.view = view; self.order = order }
+        init(_ view: ShellBackgroundView) { self.view = view }
     }
     private var entries: [Entry] = []
-    private var sequence: UInt64 = 0
-    private let legacyScene = NSObject()
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
     private var allocating = false
@@ -62,8 +59,7 @@ private final class ShellBackgroundPlaybackCoordinator {
     func register(_ view: ShellBackgroundView) {
         entries.removeAll { $0.view == nil }
         guard !entries.contains(where: { $0.view === view }) else { return }
-        sequence &+= 1
-        entries.append(Entry(view, order: sequence))
+        entries.append(Entry(view))
     }
 
     func activeCount(in scene: UIWindowScene?) -> Int {
@@ -85,37 +81,42 @@ private final class ShellBackgroundPlaybackCoordinator {
 
     private func allocate() {
         entries.removeAll { $0.view == nil }
-        let live = entries.compactMap { entry -> (ShellBackgroundView, UInt64)? in
+        let live = entries.compactMap { entry -> ShellBackgroundView? in
             guard let view = entry.view, view.configuration?.source.isDynamic == true else { return nil }
-            return (view, entry.order)
-        }
-        let candidates = live.filter { $0.0.backgroundPlaybackBlockReason == nil }.sorted {
-            if $0.0.playbackPriority != $1.0.playbackPriority { return $0.0.playbackPriority > $1.0.playbackPriority }
-            return $0.1 < $1.1
+            return view
         }
         let limit = ShellBackgroundPlaybackBudget.maximumActivePerScene
-        var counts: [ObjectIdentifier: Int] = [:]
-        var granted = Set<ObjectIdentifier>()
-        for (view, _) in candidates {
-            let sceneKey = view.window?.windowScene.map(ObjectIdentifier.init) ?? ObjectIdentifier(legacyScene)
-            let count = counts[sceneKey, default: 0]
-            if count < limit {
-                granted.insert(ObjectIdentifier(view))
-                counts[sceneKey] = count + 1
+        var budgetReason: String { "Playback paused by scene budget (limit \(limit))." }
+        if live.count == 1, let view = live.first {
+            let reason = view.backgroundPlaybackBlockReason ?? (limit == 0 ? budgetReason : nil)
+            view.backgroundSetBudgetGranted(reason == nil, reason: reason)
+        } else if !live.isEmpty {
+            // The stable sort preserves registration order for equal priorities.
+            let candidates = live.filter { $0.backgroundPlaybackBlockReason == nil }
+                .sorted { $0.playbackPriority > $1.playbackPriority }
+            var counts: [ObjectIdentifier?: Int] = [:]
+            var granted = Set<ObjectIdentifier>()
+            for view in candidates {
+                let scene = view.window?.windowScene.map(ObjectIdentifier.init)
+                if counts[scene, default: 0] < limit {
+                    counts[scene, default: 0] += 1
+                    granted.insert(ObjectIdentifier(view))
+                }
+            }
+            // Release slots before granting them. A status callback can invalidate the decision.
+            for view in live where !granted.contains(ObjectIdentifier(view)) {
+                view.backgroundSetBudgetGranted(false, reason: view.backgroundPlaybackBlockReason ?? budgetReason)
+            }
+            for view in candidates where granted.contains(ObjectIdentifier(view)) {
+                guard !allocationPending, view.backgroundPlaybackBlockReason == nil else {
+                    allocationPending = true
+                    return
+                }
+                view.backgroundSetBudgetGranted(true, reason: nil)
             }
         }
-        // Stop losers first: a priority change must never briefly exceed the scene's budget.
-        for (view, _) in live where !granted.contains(ObjectIdentifier(view)) {
-            let reason = view.backgroundPlaybackBlockReason
-                ?? "Playback paused by scene budget (limit \(limit))."
-            view.backgroundSetBudgetGranted(false, reason: reason)
-        }
-        for (view, _) in candidates where granted.contains(ObjectIdentifier(view)) {
-            view.backgroundSetBudgetGranted(true, reason: nil)
-        }
-        // UIKit does not notify descendants when an ancestor's alpha/hidden state changes.
-        // One shared 4 Hz visibility check covers that case; it never decodes or renders frames.
-        let needsTimer = live.contains { $0.0.backgroundRequestsPlayback && $0.0.window != nil }
+        // An ancestor's visibility can change without notifying the background view.
+        let needsTimer = live.contains { $0.backgroundRequestsPlayback && $0.window != nil }
         if needsTimer && timer == nil {
             let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.rebalance() }

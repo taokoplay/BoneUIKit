@@ -83,7 +83,7 @@ final class ShellBackgroundVideoPlayer {
                 if item.status == .failed {
                     self.onFailure("Video could not load: \(item.error?.localizedDescription ?? "unknown error")")
                 } else if item.status == .readyToPlay && self.wantsPlayback {
-                    self.player?.play()
+                    self.play()
                 }
             }
         }
@@ -91,8 +91,10 @@ final class ShellBackgroundVideoPlayer {
 
     func play() {
         wantsPlayback = true
-        surface.playerLayer.player = player
-        player?.play()
+        guard let player else { return }
+        let layer = surface.playerLayer
+        if layer.player !== player { layer.player = player }
+        if player.timeControlStatus != .playing { player.play() }
     }
 
     func pause() {

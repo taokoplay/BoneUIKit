@@ -23,7 +23,18 @@ public final class ShellBackgroundView: UIView {
     private var posterVersion: UInt64 = 0
     private var videoVersion: UInt64 = 0
     private var htmlVersion: UInt64 = 0
-    private typealias ImageRequest = (signature: String, job: ShellBackgroundCache.Job)
+    private struct ImageSignature {
+        let pixelBucket: Int
+        let traits: UITraitCollection
+
+        @MainActor
+        func matches(_ other: ImageSignature) -> Bool {
+            pixelBucket == other.pixelBucket && (traits === other.traits
+                || ShellBackgroundCache.appearanceKey(traits) == ShellBackgroundCache.appearanceKey(other.traits))
+        }
+    }
+
+    private typealias ImageRequest = (signature: ImageSignature, job: ShellBackgroundCache.Job)
     private var imageRequest: ImageRequest?
     private var posterRequest: ImageRequest?
     private var primaryImage: ShellBackgroundPreparedImage?
@@ -44,6 +55,7 @@ public final class ShellBackgroundView: UIView {
     private var videoPosterGenerator: AVAssetImageGenerator?
     private var videoPosterAttempted = false
     private var videoPosterVersion: UInt64 = 0
+    private var lastMediaBounds: CGRect?
 
     /// 创建指定 frame 的背景视图。
     /// - Parameter frame: 视图的初始 frame。
@@ -75,11 +87,15 @@ public final class ShellBackgroundView: UIView {
     /// 按当前边界布局背景内容并重新计算播放资格。
     public override func layoutSubviews() {
         super.layoutSubviews()
-        posterView.frame = bounds
-        imageView.frame = bounds
-        overlayView.frame = bounds
-        video?.surface.frame = bounds
-        html?.webView.frame = bounds
+        let bounds = bounds
+        if lastMediaBounds != bounds {
+            lastMediaBounds = bounds
+            posterView.frame = bounds
+            imageView.frame = bounds
+            overlayView.frame = bounds
+            video?.surface.frame = bounds
+            html?.webView.frame = bounds
+        }
         refreshImagesIfNeeded()
         ShellBackgroundPlaybackBudget.rebalance()
     }
@@ -202,9 +218,10 @@ public final class ShellBackgroundView: UIView {
         return scale > 0 ? scale : UIScreen.main.scale
     }
 
-    private func signature(animated: Bool) -> String {
-        "\(ShellBackgroundCache.pixelBucket(targetSize: bounds.size, scale: renderScale, animated: animated))|"
-            + ShellBackgroundCache.appearanceKey(traitCollection)
+    private func signature(animated: Bool) -> ImageSignature {
+        ImageSignature(pixelBucket: ShellBackgroundCache.pixelBucket(targetSize: bounds.size,
+                                                                    scale: renderScale, animated: animated),
+                       traits: traitCollection)
     }
 
     private func refreshImagesIfNeeded() {
@@ -212,7 +229,7 @@ public final class ShellBackgroundView: UIView {
         let currentGeneration = generation
         if let poster = configuration.poster {
             let key = signature(animated: false)
-            if posterRequest?.signature != key {
+            if posterRequest?.signature.matches(key) != true {
                 posterVersion &+= 1
                 let version = posterVersion
                 let job = ShellBackgroundCache.load(poster, targetSize: bounds.size, scale: renderScale,
@@ -238,7 +255,7 @@ public final class ShellBackgroundView: UIView {
         default: return
         }
         let key = signature(animated: animated)
-        guard imageRequest?.signature != key else { return }
+        guard imageRequest?.signature.matches(key) != true else { return }
         imageVersion &+= 1
         let version = imageVersion
         animation?.pause(); animation = nil

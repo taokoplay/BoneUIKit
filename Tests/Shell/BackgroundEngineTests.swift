@@ -421,6 +421,133 @@ final class BackgroundEngineTests: XCTestCase {
         XCTAssertNil(released)
     }
 
+    func testBarBackgroundRepairsSiblingOrderAndFollowsGeometry() {
+        let parent = UIView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
+        let bar = UIView(frame: CGRect(x: 12, y: 24, width: 400, height: 58))
+        let foreground = UIView()
+        parent.addSubview(bar)
+        let host = ShellBarBackgroundHost(bar: bar, container: parent, priority: 20)
+        parent.insertSubview(foreground, belowSubview: bar)
+        host.layout(in: bar)
+        XCTAssertEqual(parent.subviews.map(ObjectIdentifier.init), [foreground, host.view, bar].map(ObjectIdentifier.init))
+        XCTAssertEqual(host.view.frame, bar.frame)
+
+        bar.frame = CGRect(x: 0, y: 8, width: 590, height: 72)
+        bar.isHidden = true
+        host.layout(in: bar)
+        XCTAssertEqual(host.view.frame, bar.frame)
+        XCTAssertTrue(host.view.isHidden)
+        XCTAssertEqual(parent.subviews.count, 3)
+
+        let otherParent = UIView()
+        otherParent.addSubview(bar)
+        host.layout(in: bar)
+        XCTAssertTrue(otherParent.subviews.first === host.view)
+        XCTAssertTrue(otherParent.subviews.last === bar)
+    }
+
+    func testStableBarLayoutReevaluatesAncestorVisibilityAndTransfersBudget() async throws {
+        let oldLimit = ShellBackgroundPlaybackBudget.maximumActivePerScene
+        ShellBackgroundPlaybackBudget.maximumActivePerScene = 1
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        let previousWindow = scene?.windows.first { $0.isKeyWindow }
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: UIScreen.main.bounds)
+        let root = UIViewController()
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            previousWindow?.makeKeyAndVisible()
+            ShellBackgroundPlaybackBudget.maximumActivePerScene = oldLimit
+        }
+
+        let ancestor = UIView(frame: root.view.bounds)
+        let first = ShellBackgroundView(frame: CGRect(x: 0, y: 0, width: 100, height: 60))
+        let second = ShellBackgroundView(frame: first.frame.offsetBy(dx: 0, dy: 60))
+        let bar = UIView(frame: CGRect(x: 0, y: 120, width: 120, height: 44))
+        root.view.addSubview(ancestor)
+        root.view.addSubview(second)
+        root.view.addSubview(bar)
+        ancestor.addSubview(first)
+        let host = ShellBarBackgroundHost(bar: bar, container: root.view, priority: 20)
+        defer { first.stopAndRelease(); second.stopAndRelease() }
+
+        let resource = try gif()
+        let config = ShellBackgroundConfiguration(source: .animatedImage(.file(resource)), transitionDuration: 0)
+        let running = expectation(description: "higher priority animation is playing")
+        let standby = expectation(description: "standby animation has decoded its first frame")
+        first.onStatusChange = { [weak first] status in
+            if status.phase == .ready {
+                first?.onStatusChange = nil
+                running.fulfill()
+            }
+        }
+        second.onStatusChange = { [weak second] status in
+            if status.phase == .paused, status.pixelSize != .zero {
+                second?.onStatusChange = nil
+                standby.fulfill()
+            }
+        }
+        first.playbackPriority = 1
+        first.apply(config)
+        second.apply(config)
+        first.setPlaybackActive(true)
+        second.setPlaybackActive(true)
+        await fulfillment(of: [running, standby], timeout: 5)
+        XCTAssertTrue(first.isPlaybackRunning)
+        XCTAssertFalse(second.isPlaybackRunning)
+        first.playbackPriority = second.playbackPriority
+        XCTAssertTrue(first.isPlaybackRunning, "Equal priorities keep registration order")
+
+        ancestor.alpha = 0
+        host.layout(in: bar)
+        XCTAssertFalse(first.isPlaybackRunning)
+        XCTAssertTrue(second.isPlaybackRunning)
+
+        ancestor.alpha = 1
+        host.layout(in: bar)
+        XCTAssertTrue(first.isPlaybackRunning)
+        XCTAssertFalse(second.isPlaybackRunning)
+
+        first.frame.origin.x = -10_000
+        host.layout(in: bar)
+        XCTAssertFalse(first.isPlaybackRunning)
+        XCTAssertTrue(second.isPlaybackRunning)
+        XCTAssertEqual(ShellBackgroundPlaybackBudget.activeCount(in: window.windowScene), 1)
+
+        var didStartBeforeRecomputing = false
+        first.onStatusChange = { status in
+            if status.phase == .ready { didStartBeforeRecomputing = true }
+        }
+        second.onStatusChange = { [weak second] status in
+            if status.phase == .paused {
+                second?.onStatusChange = nil
+                ancestor.isHidden = true
+            }
+        }
+        first.frame.origin.x = 0
+        host.layout(in: bar)
+        XCTAssertFalse(didStartBeforeRecomputing, "A callback hid the candidate before its grant")
+        XCTAssertFalse(first.isPlaybackRunning)
+        XCTAssertTrue(second.isPlaybackRunning)
+
+        first.frame.origin.x = -10_000
+        ancestor.isHidden = false
+        second.onStatusChange = { [weak second] status in
+            if status.phase == .paused {
+                second?.onStatusChange = nil
+                ShellBackgroundPlaybackBudget.maximumActivePerScene = 0
+            }
+        }
+        first.frame.origin.x = 0
+        host.layout(in: bar)
+        XCTAssertEqual(ShellBackgroundPlaybackBudget.maximumActivePerScene, 0)
+        XCTAssertFalse(didStartBeforeRecomputing)
+        XCTAssertEqual(ShellBackgroundPlaybackBudget.activeCount(in: window.windowScene), 0)
+    }
+
     private func resetCache() {
         ShellBackgroundCache.removeAll()
         ShellBackgroundCache.memoryCostLimit = 48 * 1024 * 1024

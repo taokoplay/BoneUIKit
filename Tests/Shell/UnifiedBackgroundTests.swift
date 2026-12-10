@@ -75,6 +75,12 @@ final class UnifiedBackgroundTests: XCTestCase {
         let web = try XCTUnwrap(canvas.subviews.compactMap { $0 as? WKWebView }.first)
         XCTAssertEqual(canvas.subviews.compactMap { $0 as? WKWebView }.count, 1)
         XCTAssertEqual(ShellBackgroundPlaybackBudget.activeCount(in: window.windowScene), 1)
+        let initialPixelSize = canvas.status.pixelSize
+        canvas.bounds.size.width += 32
+        canvas.setNeedsLayout()
+        canvas.layoutIfNeeded()
+        XCTAssertEqual(web.frame, canvas.bounds)
+        XCTAssertEqual(canvas.status.pixelSize.width, initialPixelSize.width + 32 * window.screen.scale, accuracy: 0.01)
         let detail = UnifiedFixture()
         detail.configuration = page.configuration
         detail.loadViewIfNeeded()

@@ -49,8 +49,9 @@ final class ShellUnifiedBackgroundHost {
         guard owner != nil, let container = container, container.isViewLoaded else { return }
         let parent = container.view!
         if view.superview !== parent { parent.insertSubview(view, at: 0) }
-        if view.frame != parent.bounds { view.frame = parent.bounds }
-        parent.sendSubviewToBack(view)
+        let bounds = parent.bounds
+        if view.frame != bounds { view.frame = bounds }
+        if parent.subviews.first !== view { parent.sendSubviewToBack(view) }
     }
 
     func pause() {
