@@ -1,5 +1,12 @@
 # 变更记录
 
+## v0.2.0 · 2026-12-18
+### 变更
+- 破坏性 API 变更：导航栏和标签栏不再共用栏位呈现枚举。新增 `ShellNavigationBarPresentation`（`automatic`、`classic`、`system`）与 `ShellTabBarPresentation`（`automatic`、`classic`、`capsule`、`system`）。
+- 页面配置拆分为 `ScreenConfiguration.navigationBarPresentation` 和 `ScreenConfiguration.tabBarPresentation`；容器配置拆分为 `BoneNavigationController.navigationBarPresentation` 与 `BoneTabBarController.tabBarPresentation`。
+- 导航栏不再接受胶囊模式；`.capsule` 仅属于标签栏。导航标题居中使用 `ShellNavigationTitleAlignment.center`，在原生、经典、实色和玻璃材质下保持一致。
+- 经典导航栏同步玻璃/磨砂背景着色，独立栏位配置和 Demo 参数说明同步更新。
+- 定向 Shell 回归测试 59 项执行、58 项通过、1 项按系统能力跳过；核心库与 Demo 的 iOS Simulator 构建通过。
 ## v0.1.1
 
 - iOS 26 以下的胶囊标签栏使用系统薄磨砂和细描边，并让独立背景沿胶囊圆角裁剪。

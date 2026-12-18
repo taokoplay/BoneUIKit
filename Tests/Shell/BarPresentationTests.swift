@@ -15,28 +15,48 @@ final class BarPresentationTests: XCTestCase {
         navigation.navigationBar.layer.mask = nativeMask
         let tabAlpha = tabs.tabBar.alpha
         let accessibility = tabs.tabBar.accessibilityElementsHidden
-        XCTAssertEqual(tabs.barPresentation, .system)
-        XCTAssertNil(navigation.barPresentation)
-        XCTAssertEqual(page.resolvedBarPresentation, .system)
-        tabs.barPresentation = .classic
-        XCTAssertEqual(page.resolvedBarPresentation, .classic)
+        XCTAssertEqual(tabs.tabBarPresentation, .system)
+        XCTAssertNil(navigation.navigationBarPresentation)
+        XCTAssertEqual(page.resolvedNavigationBarPresentation, .system)
+        XCTAssertEqual(page.resolvedTabBarPresentation, .system)
+        tabs.tabBarPresentation = .classic
+        navigation.navigationBarPresentation = .classic
+        XCTAssertEqual(page.resolvedNavigationBarPresentation, .classic)
+        XCTAssertEqual(page.resolvedTabBarPresentation, .classic)
         XCTAssertNotNil(navigation.classicNavigationBarView)
         XCTAssertNotNil(tabs.classicTabBarView)
         XCTAssertEqual(navigation.navigationBar.alpha, 0)
         XCTAssertEqual(tabs.tabBar.alpha, 0)
-        page.presentation = .system
+        page.navigationPresentation = .system
+        page.tabPresentation = .system
         page.refreshScreenConfiguration()
-        XCTAssertEqual(tabs.resolvedBarPresentation, .system)
-        XCTAssertEqual(navigation.resolvedBarPresentation, .system)
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, .system)
+        XCTAssertEqual(navigation.resolvedNavigationBarPresentation, .system)
+        XCTAssertEqual(page.resolvedNavigationBarPresentation, .system)
+        XCTAssertEqual(page.resolvedTabBarPresentation, .system)
         XCTAssertEqual(navigation.navigationBar.alpha, nativeAlpha)
         XCTAssertEqual(navigation.navigationBar.accessibilityElementsHidden, nativeAccessibility)
         XCTAssertTrue(navigation.navigationBar.layer.mask === nativeMask)
         XCTAssertEqual(tabs.tabBar.alpha, tabAlpha)
         XCTAssertEqual(tabs.tabBar.accessibilityElementsHidden, accessibility)
-        page.presentation = nil
+        page.navigationPresentation = nil
+        page.tabPresentation = nil
         page.refreshScreenConfiguration()
-        XCTAssertEqual(page.resolvedBarPresentation, .classic)
-        tabs.barPresentation = .system
+        XCTAssertEqual(page.resolvedNavigationBarPresentation, .classic)
+        XCTAssertEqual(page.resolvedTabBarPresentation, .classic)
+        tabs.tabBarPresentation = .system
+        navigation.navigationBarPresentation = .system
+    }
+    func testNavigationAndTabPresentationCanBeConfiguredIndependently() {
+        let page = PresentationFixture()
+        let (tabs, navigation) = containers(page)
+        navigation.navigationBarPresentation = .classic
+        tabs.tabBarPresentation = .capsule
+
+        XCTAssertEqual(navigation.resolvedNavigationBarPresentation, .classic)
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, .capsule)
+        XCTAssertEqual(page.resolvedNavigationBarPresentation, .classic)
+        XCTAssertEqual(page.resolvedTabBarPresentation, .capsule)
     }
 
     func testRepeatedSwitchingPreservesControllersStackInputAndSelectedTab() {
@@ -49,7 +69,7 @@ final class BarPresentationTests: XCTestCase {
         let roots = tabs.viewControllers!
         tabs.selectedIndex = 1
         let selected = tabs.selectedViewController
-        for _ in 0..<4 { tabs.barPresentation = .classic; tabs.barPresentation = .system }
+        for _ in 0..<4 { tabs.tabBarPresentation = .classic; tabs.tabBarPresentation = .system }
         XCTAssertEqual(tabs.selectedIndex, 1)
         XCTAssertTrue(tabs.selectedViewController === selected)
         XCTAssertEqual(tabs.viewControllers?.count, roots.count)
@@ -66,7 +86,8 @@ final class BarPresentationTests: XCTestCase {
         let oldKey = keyWindow()
         let window = show(tabs)
         defer { window.isHidden = true; window.rootViewController = nil; oldKey?.makeKeyAndVisible() }
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
+        navigation.navigationBarPresentation = .classic
         tabs.view.layoutIfNeeded()
         let bar = try XCTUnwrap(tabs.classicTabBarView)
         XCTAssertEqual(bar.frame.minX, tabs.view.bounds.minX, accuracy: 0.5)
@@ -93,7 +114,8 @@ final class BarPresentationTests: XCTestCase {
         var external = tabs.additionalSafeAreaInsets
         external.bottom += 5
         tabs.additionalSafeAreaInsets = external
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
+        navigation.navigationBarPresentation = .system
         XCTAssertEqual(tabs.additionalSafeAreaInsets.bottom, 12, accuracy: 0.5)
         if #available(iOS 18.0, *) { XCTAssertFalse(tabs.isTabBarHidden) }
         XCTAssertNil(tabs.classicTabBarView?.superview)
@@ -102,7 +124,8 @@ final class BarPresentationTests: XCTestCase {
     func testClassicActionsAndRuntimeItemsUseExistingModels() throws {
         let page = PresentationFixture()
         let (tabs, navigation) = containers(page)
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
+        navigation.navigationBarPresentation = .classic
         let header = try XCTUnwrap(navigation.classicNavigationBarView)
         let action = try XCTUnwrap(controls(in: header).first { $0.accessibilityIdentifier == "action.presentation.increment" })
         action.sendActions(for: .touchUpInside)
@@ -117,7 +140,8 @@ final class BarPresentationTests: XCTestCase {
         let other = try XCTUnwrap(controls(in: tabs.classicTabBarView!).first { $0.accessibilityIdentifier == "tab.second" })
         other.sendActions(for: .touchUpInside)
         XCTAssertEqual(tabs.selectedIndex, 1)
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
+        navigation.navigationBarPresentation = .system
     }
 
     func testUnifiedCanvasAndTextStylesSurvivePresentationChanges() throws {
@@ -127,7 +151,8 @@ final class BarPresentationTests: XCTestCase {
         let canvas = try XCTUnwrap(tabs.unifiedBackgroundView)
         let originalContent = page.contentView
         tabs.tabBarStyle = ShellTabBarStyle(normal: ShellTextStyle(size: 12, color: .gray, scalesWithDynamicType: false), selected: ShellTextStyle(size: 14, color: .orange, scalesWithDynamicType: false))
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
+        navigation.navigationBarPresentation = .classic
         XCTAssertTrue(page.activeBackgroundView === canvas)
         XCTAssertTrue(page.contentView === originalContent)
         XCTAssertEqual(canvas.configuration?.source, .color(.cyan))
@@ -136,7 +161,8 @@ final class BarPresentationTests: XCTestCase {
         header.layoutIfNeeded()
         XCTAssertEqual(label.font.pointSize, 20, accuracy: 0.5)
         XCTAssertTrue(label.textColor.isEqual(UIColor.systemBlue))
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
+        navigation.navigationBarPresentation = .system
         XCTAssertTrue(page.activeBackgroundView === canvas)
         XCTAssertTrue(page.contentView === originalContent)
     }
@@ -144,7 +170,7 @@ final class BarPresentationTests: XCTestCase {
     func testClassicBottomBarFollowsHidesBottomBarWhenPushed() throws {
         let page = PresentationFixture()
         let (tabs, navigation) = containers(page)
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         let initial = tabs.additionalSafeAreaInsets.bottom
         let detail = PresentationFixture()
         detail.hidesBottomBarWhenPushed = true
@@ -157,21 +183,21 @@ final class BarPresentationTests: XCTestCase {
         navigation.popViewController(animated: false)
         page.refreshScreenConfiguration()
         XCTAssertTrue(tabs.classicTabBarView?.isHidden == false)
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
     }
 
     func testAnimatedClassicPopKeepsNativeNavigationBarInvisibleWhenTabsReturn() async throws {
         let root = PresentationFixture()
         let (tabs, navigation) = containers(root)
-        navigation.barPresentation = .classic
-        tabs.barPresentation = .capsule
+        navigation.navigationBarPresentation = .classic
+        tabs.tabBarPresentation = .capsule
         let oldKey = keyWindow()
         let window = show(tabs)
         defer { window.isHidden = true; window.rootViewController = nil; oldKey?.makeKeyAndVisible() }
         try await Task.sleep(nanoseconds: 150_000_000)
 
         let detail = PresentationFixture()
-        detail.presentation = .classic
+        detail.navigationPresentation = .classic
         detail.hidesBottomBarWhenPushed = true
         navigation.pushViewController(detail, animated: true)
         let pushDeadline = CACurrentMediaTime() + 15
@@ -204,7 +230,7 @@ final class BarPresentationTests: XCTestCase {
         XCTAssertTrue(sawTransition)
         XCTAssertTrue(navigation.topViewController === root)
         XCTAssertNil(navigation.transitionCoordinator)
-        XCTAssertEqual(tabs.resolvedBarPresentation, .capsule)
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, .capsule)
         XCTAssertTrue(header.window === window && !header.isHidden)
         XCTAssertLessThanOrEqual(exposedOpacity, 0.001, "UIKit revived its own bar during a classic-to-classic pop")
     }
@@ -212,7 +238,7 @@ final class BarPresentationTests: XCTestCase {
     func testClassicManyTabsProvideMoreDestinationEntry() throws {
         let tabs = BoneTabBarController(tabs: (0..<8).map { ShellTab(id: "item\($0)", title: "Item \($0)", symbol: "circle", root: PresentationFixture()) })
         tabs.loadViewIfNeeded()
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         let bar = try XCTUnwrap(tabs.classicTabBarView)
         let entries = controls(in: bar).filter { $0.accessibilityIdentifier?.hasPrefix("tab.") == true }
         XCTAssertEqual(entries.count, 5)
@@ -221,7 +247,7 @@ final class BarPresentationTests: XCTestCase {
         XCTAssertEqual(tabs.viewControllers?.count, 8)
         let more = try XCTUnwrap(controls(in: bar).first { $0.accessibilityIdentifier == "tab.more" })
         XCTAssertTrue(more.accessibilityTraits.contains(.selected))
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
     }
 
     func testPoppedClassicPageRestoresOnlyTheSDKTopInsetBeforeReuse() throws {
@@ -229,7 +255,8 @@ final class BarPresentationTests: XCTestCase {
         let oldKey = keyWindow()
         let window = show(tabs)
         defer { window.isHidden = true; window.rootViewController = nil; oldKey?.makeKeyAndVisible() }
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
+        navigation.navigationBarPresentation = .classic
         let detail = PresentationFixture()
         detail.loadViewIfNeeded()
         detail.additionalSafeAreaInsets = UIEdgeInsets(top: 11, left: 2, bottom: 7, right: 3)
@@ -254,9 +281,9 @@ final class BarPresentationTests: XCTestCase {
 
         let replacement = BoneNavigationController(rootViewController: detail)
         window.rootViewController = replacement
-        replacement.barPresentation = .classic
+        replacement.navigationBarPresentation = .classic
         replacement.view.layoutIfNeeded()
-        replacement.barPresentation = .system
+        replacement.navigationBarPresentation = .system
         replacement.view.layoutIfNeeded()
         XCTAssertEqual(detail.additionalSafeAreaInsets.top, 15, accuracy: 0.5)
     }
@@ -293,11 +320,13 @@ final class BarPresentationTests: XCTestCase {
 @MainActor
 private final class PresentationFixture: BoneViewController {
     let input = UITextField()
-    var presentation: ShellBarPresentation?
+    var navigationPresentation: ShellNavigationBarPresentation?
+    var tabPresentation: ShellTabBarPresentation?
     var events = 0
     var shared = false
     override func configureScreen(_ screen: inout ScreenConfiguration) {
-        screen.barPresentation = presentation
+        screen.navigationBarPresentation = navigationPresentation
+        screen.tabBarPresentation = tabPresentation
         screen.navigation.title = "类型与状态"
         screen.navigation.style = ShellNavigationStyle(title: ShellTextStyle(size: 20, color: .systemBlue, scalesWithDynamicType: false))
         screen.navigation.trailingModules = [NavigationAction(id: "presentation.increment", title: "增加", symbol: "plus", priority: 20, handler: { [weak self] in self?.events += 1 })].map(\.asNavigationModule)

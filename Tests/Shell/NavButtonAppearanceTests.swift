@@ -185,7 +185,7 @@ final class NavButtonAppearanceTests: XCTestCase {
         let page = NavButtonPage()
         page.modules = [.button(action)]
         let nav = BoneNavigationController(rootViewController: page)
-        nav.barPresentation = .system
+        nav.navigationBarPresentation = .system
         let mount = try await MountedShellNavigation(nav, width: 375)
         defer { mount.unmount() }
         await mount.layout()
@@ -334,7 +334,7 @@ final class NavButtonAppearanceTests: XCTestCase {
         // 文字与图标必须始终相对各自表面居中，不能被推到表面之外。
         let page = RealBarPage()
         let nav = BoneNavigationController(rootViewController: page)
-        nav.barPresentation = .system
+        nav.navigationBarPresentation = .system
         nav.loadViewIfNeeded()
         page.loadViewIfNeeded()
         page.view.bounds.size = CGSize(width: 393, height: 700)
@@ -395,7 +395,7 @@ private final class PartialSizeView: UIView {
 @MainActor
 private final class RealBarPage: BoneViewController {
     override func configureScreen(_ screen: inout ScreenConfiguration) {
-        screen.barPresentation = .system
+        screen.navigationBarPresentation = .system
         screen.navigation.title = "导航栏"
         func style(_ width: CGFloat?) -> ShellNavButton.Style {
             .init(size: width.map { .preferred(CGSize(width: $0, height: 44)) } ?? .fitting,

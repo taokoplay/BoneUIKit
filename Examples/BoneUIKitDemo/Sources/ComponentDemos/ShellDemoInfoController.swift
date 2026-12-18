@@ -26,8 +26,9 @@ private struct ShellDemoSettings {
     enum PrefetchTarget: Equatable { case preview, thumbnail, wide }
     enum PrefetchTraits: Equatable { case preview, systemDefault, light, dark }
 
-    var screenPresentation: ShellBarPresentation? = nil
-    var navigationPresentation: ShellBarPresentation? = nil
+    var screenNavigationPresentation: ShellNavigationBarPresentation? = nil
+    var screenTabPresentation: ShellTabBarPresentation? = nil
+    var navigationPresentation: ShellNavigationBarPresentation? = nil
     var content: ShellContentPlacement = .safeArea
     var fadeHeight: CGFloat = 80
     var avoidsKeyboard = true
@@ -78,7 +79,7 @@ private struct ShellDemoSettings {
     var buttonRevision: CGFloat = 1
     var duoStyle = DuoStyle.none
 
-    var tabPresentation = ShellBarPresentation.system
+    var tabPresentation = ShellTabBarPresentation.system
     var tabStyleLocation = StyleLocation.container
     var tabStyle = ShellTabBarStyle()
     var tabID = "demo.shell.sample"
@@ -103,7 +104,7 @@ private struct ShellDemoSettings {
 
     var glassMaterial = ShellMaterial.systemGlass
     var glassTint: UIColor?
-    var resolutionSupportsGlass = ShellBarPresentation.supportsNativeCapsule
+    var resolutionSupportsGlass = ShellTabBarPresentation.supportsNativeCapsule
     var resolutionReduceTransparency = UIAccessibility.isReduceTransparencyEnabled
     var source = Source.color
     var sourceColor = UIColor.systemIndigo
@@ -281,7 +282,7 @@ final class ShellDemoInfoController: ComponentDemoInfoController {
             summary = "调整标题和栏位样式，再试试返回按钮和导航动作。"
             controls = [
                 self.field("navigation.title", \.title, title: "导航标题"),
-                self.pick("navigationController.barPresentation", \.navigationPresentation, self.navigationPresentations, title: "栏位样式"),
+                self.pick("navigationController.navigationBarPresentation", \.navigationPresentation, self.navigationPresentations, title: "导航栏样式"),
                 self.presentationOverrideHint,
                 self.previewButton("预览导航栏", id: "demo.shell.navigation") { [weak self] in self?.showNavigation() }
             ]
@@ -289,7 +290,7 @@ final class ShellDemoInfoController: ComponentDemoInfoController {
         case .tabs:
             summary = "切换底部标签，或加一个按钮来测试独立动作。"
             controls = [
-                self.pick("tabBarController.barPresentation", \.tabPresentation, self.barPresentations, title: "标签栏样式"),
+                self.pick("tabBarController.tabBarPresentation", \.tabPresentation, self.tabBarPresentations, title: "标签栏样式"),
                 self.flag("tabBarController.tabBarAccessories", \.accessoryInstalled, title: "显示附加按钮"),
                 self.presentationOverrideHint,
                 self.previewButton("预览标签栏", id: "demo.shell.tabs") { [weak self] in self?.showTabs() }
@@ -413,34 +414,52 @@ final class ShellDemoInfoController: ComponentDemoInfoController {
     }
 
     private func updateSettingsStatus() {
-        let screenMode = self.settings.screenPresentation?.rawValue ?? "继承"
-        let navMode = self.settings.screenPresentation ?? self.settings.navigationPresentation ?? .system
-        let tabMode = self.settings.screenPresentation ?? self.settings.tabPresentation
-        self.configurationStatus.text = "页面 \(screenMode) · \(self.settings.content == .safeArea ? "safeArea" : "underBars") · \(self.settings.composition == .independent ? "independent" : "unified")"
+        let screenNavigationMode = self.settings.screenNavigationPresentation?.rawValue ?? "继承"
+        let screenTabMode = self.settings.screenTabPresentation?.rawValue ?? "继承"
+        let navMode = self.settings.screenNavigationPresentation ?? self.settings.navigationPresentation ?? .system
+        let tabMode = self.settings.screenTabPresentation ?? self.settings.tabPresentation
+        self.configurationStatus.text = "页面导航 \(screenNavigationMode) · 页面标签 \(screenTabMode) · \(self.settings.content == .safeArea ? "safeArea" : "underBars") · \(self.settings.composition == .independent ? "independent" : "unified")"
         self.barStatus.text = "请求栏位 · 导航 \(navMode.rawValue) · 标签 \(tabMode.rawValue)"
-        let override = self.settings.screenPresentation
-        self.presentationOverrideHint.isHidden = override == nil
-        self.presentationOverrideHint.text = override.map { "页面级样式优先 · \(Self.presentationTitle($0))" }
+        let hasOverride = self.settings.screenNavigationPresentation != nil || self.settings.screenTabPresentation != nil
+        self.presentationOverrideHint.isHidden = !hasOverride
+        self.presentationOverrideHint.text = hasOverride ? "页面级样式优先" : nil
         let actions = self.navigationModules(record: { _ in }).actions
         let ids = ShellActionLayout.visibleIDs(actions: actions, maximumVisible: Int(self.settings.maximumVisible))
         self.layoutStatus.text = "SDK visibleIDs · " + (ids.isEmpty ? "无" : ids.map(Self.shortID).joined(separator: "、"))
     }
 
-    private static func presentationTitle(_ mode: ShellBarPresentation) -> String {
+    private static func navigationPresentationTitle(_ mode: ShellNavigationBarPresentation) -> String {
         switch mode {
         case .automatic: return "自动适配"
-        case .classic: return "经典栏"
-        case .capsule: return "悬浮胶囊"
-        case .system: return "系统原生"
+        case .classic: return "经典导航栏"
+        case .system: return "系统导航栏"
         }
     }
 
-    private var barPresentations: [(String, ShellBarPresentation)] {
-        ShellBarPresentation.allCases.map { (Self.presentationTitle($0), $0) }
+    private static func tabPresentationTitle(_ mode: ShellTabBarPresentation) -> String {
+        switch mode {
+        case .automatic: return "自动适配"
+        case .classic: return "经典标签栏"
+        case .capsule: return "悬浮胶囊"
+        case .system: return "系统标签栏"
+        }
     }
 
-    private var navigationPresentations: [(String, ShellBarPresentation?)] {
-        [("继承默认", nil)] + self.barPresentations.map { ($0.0, Optional($0.1)) }
+    private var navigationPresentations: [(String, ShellNavigationBarPresentation?)] {
+        [("继承默认", nil)] + ShellNavigationBarPresentation.allCases.map {
+            (Self.navigationPresentationTitle($0), Optional($0))
+        }
+    }
+
+    private var tabPresentations: [(String, ShellTabBarPresentation?)] {
+        [("继承默认", nil)] + ShellTabBarPresentation.allCases.map {
+            (Self.tabPresentationTitle($0), Optional($0))
+        }
+    }
+    private var tabBarPresentations: [(String, ShellTabBarPresentation)] {
+        ShellTabBarPresentation.allCases.map {
+            (Self.tabPresentationTitle($0), $0)
+        }
     }
 
     private static func shortID(_ id: String) -> String {
@@ -526,7 +545,8 @@ private extension ShellDemoInfoController {
     func screenSections(showsTabBar: Bool) -> [UIView] {
         let layers: [(String, Settings.Layer)] = [("无 / 继承", .inherit), ("浅青背景", .teal), ("浅橙背景", .peach), ("使用媒体样例", .sample)]
         var display: [UIView] = [
-            self.pick("screen.barPresentation", \.screenPresentation, self.navigationPresentations),
+            self.pick("screen.navigationBarPresentation", \.screenNavigationPresentation, self.navigationPresentations),
+            self.pick("screen.tabBarPresentation", \.screenTabPresentation, self.tabPresentations),
             self.pick("screen.content", \.content, [("安全区内", .safeArea), ("延伸到栏位下方", .underBars)]),
             self.flag("screen.avoidsKeyboard", \.avoidsKeyboard),
             self.label("页面栏位样式优先于容器样式。在预览里输入文字可检查键盘避让。", style: .footnote)
@@ -608,7 +628,7 @@ private extension ShellDemoInfoController {
             DemoParameters.section("导航文字与颜色", [
                 self.pick("navigationStyle.location", \.navigationStyleLocation, self.enumOptions(Settings.StyleLocation.self)),
                 self.pick("navigationStyle.titleAlignment", \.navigationStyle.titleAlignment,
-                    [("继承", nil), ("系统布局", .system), ("靠前对齐", .leading)], title: "标题对齐"),
+                    [("继承", nil), ("系统布局", .system), ("居中", .center), ("靠前对齐", .leading)], title: "标题对齐"),
                 self.pick("navigationStyle.hidesSeparator", \.navigationStyle.hidesSeparator,
                     [("继承", nil), ("默认", false), ("隐藏", true)], title: "导航底线"),
                 self.optionalColor("navigationStyle.backgroundColor", \.navigationStyle.backgroundColor),
@@ -840,7 +860,8 @@ private extension ShellDemoInfoController {
         let record: (String) -> Void = { [weak self] in self?.record($0) }
         let modules = self.navigationModules(record: record, includeStyle: true)
         var screen = ScreenConfiguration()
-        screen.barPresentation = self.settings.screenPresentation
+        screen.navigationBarPresentation = self.settings.screenNavigationPresentation
+        screen.tabBarPresentation = self.settings.screenTabPresentation
         screen.content = self.settings.content
         screen.avoidsKeyboard = self.settings.avoidsKeyboard
         screen.floatingTabBarFadeHeight = self.settings.fadeHeight
@@ -876,7 +897,7 @@ private extension ShellDemoInfoController {
     }
 
     func configure(_ navigation: BoneNavigationController) {
-        navigation.barPresentation = self.settings.navigationPresentation
+        navigation.navigationBarPresentation = self.settings.navigationPresentation
         navigation.navigationStyle = self.settings.navigationStyleLocation == .container ? self.settings.navigationStyle : .init()
         navigation.backgroundConfiguration = self.layer(self.settings.containerNavigationBackground)
     }
@@ -909,7 +930,7 @@ private extension ShellDemoInfoController {
             ShellTab(id: "demo.shell.reference", title: "对照", symbol: "circle.grid.2x2", root: reference)
         ])
         for case let navigation as BoneNavigationController in tabs.viewControllers ?? [] { self.configure(navigation) }
-        tabs.barPresentation = self.settings.tabPresentation
+        tabs.tabBarPresentation = self.settings.tabPresentation
         tabs.tabBarStyle = self.settings.tabStyleLocation == .container ? self.settings.tabStyle : .init()
         tabs.backgroundConfiguration = self.layer(self.settings.containerTabBackground)
         tabs.selectedIndex = self.settings.initialTab
@@ -1076,27 +1097,26 @@ private final class ShellDemoFixtureController: BoneViewController {
     }
 
     func refreshDiagnostics() {
-        let request = self.screenConfiguration.barPresentation
-            ?? (self.navigationController as? BoneNavigationController)?.barPresentation
-            ?? (self.tabBarController as? BoneTabBarController)?.barPresentation ?? .system
+        let requestedNavigation = self.screenConfiguration.navigationBarPresentation
+            ?? (self.navigationController as? BoneNavigationController)?.navigationBarPresentation ?? .system
         let layout = self.usesSystemNavigationActionLayout ? "系统候选" : "兼容布局"
         let submitted = self.visibleActionIDs.isEmpty ? "无" : self.visibleActionIDs.joined(separator: ", ")
         let overflow = self.overflowActionIDs.isEmpty ? "无" : self.overflowActionIDs.joined(separator: ", ")
         let background = self.activeBackgroundView.status
         var lines = [
-            "导航 \(request.rawValue) → \(self.resolvedBarPresentation.rawValue) · \(layout)",
+            "导航 \(requestedNavigation.rawValue) → \(self.resolvedNavigationBarPresentation.rawValue) · \(layout)",
             "提交 \(submitted) · 溢出 \(overflow)",
             "内容 y \(Int(self.contentView.frame.minY)) · 高 \(Int(self.contentView.bounds.height)) · 底边距 \(Int(self.scroll.adjustedContentInset.bottom))",
             "\(self.usesUnifiedBackground ? "统一" : "独立")背景 · \(background.sourceKind) · \(background.phase.rawValue)"
         ]
         if let tabs = self.tabBarController as? BoneTabBarController, let id = self.sampleTabID {
-            let requested = self.screenConfiguration.barPresentation ?? tabs.barPresentation
+            let requested = self.screenConfiguration.tabBarPresentation ?? tabs.tabBarPresentation
             let renderer = tabs.classicTabBarView != nil ? "classic" : tabs.capsuleTabBarView != nil ? "capsule" : tabs.dockBarView != nil ? "dock" : "native"
             let item = tabs.tabItemConfiguration(for: id)?.title ?? "无"
             let itemMode = tabs.tabItemContentMode(for: id).map { String(describing: $0) } ?? "未挂载"
             let accessory = tabs.tabBarAccessories.first
             let accessoryMode = accessory.flatMap { tabs.tabBarAccessoryContentMode(for: $0.id) }.map { String(describing: $0) } ?? "无"
-            lines.append("标签 \(requested.rawValue) → \(tabs.resolvedBarPresentation.rawValue) / \(renderer) · 选中 \(tabs.selectedIndex)")
+            lines.append("标签 \(requested.rawValue) → \(tabs.resolvedTabBarPresentation.rawValue) / \(renderer) · 选中 \(tabs.selectedIndex)")
             lines.append("标签项 \(item) · \(itemMode) · 附加 \(accessoryMode)")
         }
         if let split = self.splitViewController {

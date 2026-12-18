@@ -3,28 +3,22 @@ import UIKit
 @MainActor
 /// 管理导航栈、经典导航栏、系统导航栏和页面背景的 Shell 导航控制器。
 open class BoneNavigationController: UINavigationController {
-    /// 请求的导航栏呈现模式；为空时继承外层标签栏容器，独立导航控制器默认为系统模式。
-    public var barPresentation: ShellBarPresentation? {
+    /// 请求的导航栏呈现模式；为空时使用系统原生导航栏。
+    public var navigationBarPresentation: ShellNavigationBarPresentation? {
         didSet { refreshCurrentBackground() }
     }
     /// 当前导航容器解析出的实际导航栏呈现模式。
-    ///
-    /// SDK 没有自绘胶囊导航栏，因此 iOS 26 以下的胶囊请求会回退为经典导航栏。
-    public var resolvedBarPresentation: ShellBarPresentation {
+    public var resolvedNavigationBarPresentation: ShellNavigationBarPresentation {
         let page = ShellBarBackgroundHost.topScreen(in: topViewController)
-        let requested = page?.screenConfiguration.barPresentation
-            ?? barPresentation ?? (tabBarController as? BoneTabBarController)?.barPresentation ?? .system
-        if #unavailable(iOS 26.0), page?.effectiveNavigationStyle.titleAlignment == .leading { return .classic }
-        switch ShellBarRendering.navigation(requested, supportsNativeCapsule: ShellBarPresentation.supportsNativeCapsule) {
-        case .classic: return .classic
-        case .capsule: return .capsule
-        case .dock: return .capsule
-        case .native: return .system
-        }
+        let requested = page?.screenConfiguration.navigationBarPresentation
+            ?? navigationBarPresentation ?? .system
+        return requested.resolved(
+            supportsNativeNavigation: ShellNavigationBarPresentation.supportsNativeNavigation
+        )
     }
     /// SDK 绘制的经典导航栏视图；当前呈现模式不是经典栏时为空。
     public var classicNavigationBarView: UIView? {
-        resolvedBarPresentation == .classic ? classicNavigationBar : nil
+        resolvedNavigationBarPresentation == .classic ? classicNavigationBar : nil
     }
     private var classicNavigationBar: ShellClassicNavigationBar?
     private var originalNavigationBarAlpha: CGFloat?
@@ -47,7 +41,7 @@ open class BoneNavigationController: UINavigationController {
     private var classicNavigationInsets: [ObjectIdentifier: ClassicNavigationInset] = [:]
     private var updatingBarPresentation = false
     private var backgroundNavigationSurface: UIView {
-        if resolvedBarPresentation == .classic, let bar = classicNavigationBar { return bar }
+        if resolvedNavigationBarPresentation == .classic, let bar = classicNavigationBar { return bar }
         return navigationBar
     }
 
@@ -57,7 +51,7 @@ open class BoneNavigationController: UINavigationController {
         defer { updatingBarPresentation = false }
         let page = ShellBarBackgroundHost.topScreen(in: topViewController)
         page?.refreshNavigationBarLayoutStyle()
-        if resolvedBarPresentation == .classic {
+        if resolvedNavigationBarPresentation == .classic {
             if originalNavigationBarAlpha == nil {
                 originalNavigationBarAlpha = navigationBar.alpha
                 originalNavigationBarAccessibilityHidden = navigationBar.accessibilityElementsHidden
@@ -120,7 +114,7 @@ open class BoneNavigationController: UINavigationController {
     }
 
     private func layoutClassicNavigationBar() {
-        guard resolvedBarPresentation == .classic, let bar = classicNavigationBar,
+        guard resolvedNavigationBarPresentation == .classic, let bar = classicNavigationBar,
               let parent = navigationBar.superview, !layingOutClassicNavigationBar else { return }
         layingOutClassicNavigationBar = true
         defer { layingOutClassicNavigationBar = false }
@@ -165,13 +159,13 @@ open class BoneNavigationController: UINavigationController {
     /// iOS 27.1+ 的竖向系统栏行为；经典栏位会关闭系统竖向迁移。
     @available(iOS 27.1, *)
     open override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
-        resolvedBarPresentation == .classic ? .disabled : .automatic
+        resolvedNavigationBarPresentation == .classic ? .disabled : .automatic
     }
 
     /// iOS 27.1+ 负责竖向栏行为的子控制器；经典栏位不交给子控制器迁移。
     @available(iOS 27.1, *)
     open override var childForPreferredVerticalBarBehavior: UIViewController? {
-        resolvedBarPresentation == .classic ? nil : topViewController
+        resolvedNavigationBarPresentation == .classic ? nil : topViewController
     }
 
 

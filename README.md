@@ -46,6 +46,27 @@ func readingControls(onTab: @escaping (Int) -> Void) -> UIStackView {
 
 组件默认采用 UIKit 语义色，样式按实例设置。宿主可通过 `registerPrimaryScrollView(_:)` 将列表注册到 Shell。导航菜单可接收 `UIMenu`。需要独立窗口、菜单或 Sheet 的 App 可另行添加 `BonePopoverKit`。
 
+## Shell 栏位配置
+导航栏和标签栏使用独立的呈现类型。导航栏没有胶囊模式；`.capsule` 只用于标签栏。
+```swift
+let home = LibraryViewController()
+let navigation = BoneNavigationController(rootViewController: home)
+navigation.navigationBarPresentation = .system
+let tabs = BoneTabBarController(tabs: [
+    ShellTab(id: "library", title: "书架", symbol: "books.vertical", root: navigation)
+])
+tabs.tabBarPresentation = .capsule
+```
+页面级覆盖也分别设置：
+```swift
+override func configureScreen(_ screen: inout ScreenConfiguration) {
+    screen.navigationBarPresentation = .classic
+    screen.tabBarPresentation = .capsule
+    screen.navigation.title = "书架"
+    screen.navigation.style = ShellNavigationStyle(titleAlignment: .center)
+}
+```
+`ShellNavigationBarPresentation` 只有 `.automatic`、`.classic`、`.system`；`ShellTabBarPresentation` 额外提供 `.capsule`。详情见 [公开接口](Documentation/API-Reference.md) 和 [迁移说明](Documentation/Migration.md)。
 ## 运行与验证
 
 打开 [BoneUIKitDemo 工程](Examples/BoneUIKitDemo/BoneUIKitDemo.xcodeproj/project.pbxproj) 并运行 `BoneUIKitDemo` scheme。首页列出六个组件，每个组件有独立的预览与可展开的参数分组。参数名对应 SDK API，选择值后可观察预览或读取事件状态，点「恢复默认参数」可重置当前页。

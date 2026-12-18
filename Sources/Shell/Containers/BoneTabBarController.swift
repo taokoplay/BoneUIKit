@@ -4,7 +4,7 @@ import UIKit
 /// 管理多个 Shell 标签目的地及其标签栏呈现、背景和附加操作。
 open class BoneTabBarController: UITabBarController {
     /// 请求的标签栏呈现模式；页面配置可以覆盖该值。
-    public var barPresentation: ShellBarPresentation = .system {
+    public var tabBarPresentation: ShellTabBarPresentation = .system {
         didSet {
             refreshCurrentBackground()
             for navigation in viewControllers?.compactMap({ $0 as? BoneNavigationController }) ?? [] {
@@ -13,10 +13,10 @@ open class BoneTabBarController: UITabBarController {
         }
     }
     /// 当前容器解析出的标签栏呈现模式，包括自定义内容无法由 UIKit 原生承载时的回退。
-    public var resolvedBarPresentation: ShellBarPresentation {
-        let nativeCapsule = ShellBarPresentation.supportsNativeCapsule
-        let presentation = (ShellBarBackgroundHost.topScreen(in: selectedViewController)?.screenConfiguration.barPresentation
-            ?? barPresentation).resolved(supportsNativeCapsule: nativeCapsule)
+    public var resolvedTabBarPresentation: ShellTabBarPresentation {
+        let nativeCapsule = ShellTabBarPresentation.supportsNativeCapsule
+        let presentation = (ShellBarBackgroundHost.topScreen(in: selectedViewController)?.screenConfiguration.tabBarPresentation
+            ?? tabBarPresentation).resolved(supportsNativeCapsule: nativeCapsule)
         guard presentation == .system else { return presentation }
         let needsCustomAccessoryHost = !ShellTabBarAccessoryHosting.supportsSystemSlot
             && tabBarAccessories.contains { $0.customContent != nil }
@@ -25,16 +25,19 @@ open class BoneTabBarController: UITabBarController {
     }
 
     var tabBarRendering: ShellBarRendering {
-        let presentation = resolvedBarPresentation
-        let base = ShellBarRendering.tabBar(presentation, supportsNativeCapsule: ShellBarPresentation.supportsNativeCapsule)
+        let presentation = resolvedTabBarPresentation
+        let base = ShellBarRendering.tabBar(
+            presentation,
+            supportsNativeCapsule: ShellTabBarPresentation.supportsNativeCapsule
+        )
         guard base == .native, presentation == .capsule else { return base }
         if hasCustomTabItems { return .capsule }
         return tabBarAccessories.isEmpty ? .native : .dock
     }
     /// 浮动栏覆盖主滚动视图时，是否应将占用区域转化为可滚动内边距。
     internal var floatsAboveScrollContent: Bool {
-        let floating = resolvedBarPresentation == .capsule
-            || (resolvedBarPresentation == .system && ShellBarPresentation.supportsNativeCapsule)
+        let floating = resolvedTabBarPresentation == .capsule
+            || (resolvedTabBarPresentation == .system && ShellTabBarPresentation.supportsNativeCapsule)
         guard floating,
               ShellBarBackgroundHost.topScreen(in: selectedViewController)?.hidesBottomBarWhenPushed != true else { return false }
         if tabBarRendering == .native {
@@ -45,7 +48,7 @@ open class BoneTabBarController: UITabBarController {
     }
 
     /// SDK 绘制的经典标签栏视图；当前呈现模式不是经典栏时为空。
-    public var classicTabBarView: UIView? { resolvedBarPresentation == .classic ? classicTabBar : nil }
+    public var classicTabBarView: UIView? { resolvedTabBarPresentation == .classic ? classicTabBar : nil }
     /// SDK 绘制的胶囊标签栏视图，用于兼容系统和自定义目的地图标。
     public var capsuleTabBarView: UIView? { tabBarRendering == .capsule ? capsuleTabBar : nil }
     /// iOS 26 及以上胶囊呈现承载附加操作时使用的 Dock 行。
@@ -290,7 +293,7 @@ open class BoneTabBarController: UITabBarController {
     }
 
     private func capsuleFrame(for bar: ShellCapsuleTabBar, bottomInset: CGFloat, accessories: AccessoryZones) -> CGRect {
-        let fitsContent = !ShellBarPresentation.supportsNativeCapsule
+        let fitsContent = !ShellTabBarPresentation.supportsNativeCapsule
         let area = fitsContent ? view.bounds.inset(by: view.safeAreaInsets) : view.bounds
         let margin = ShellCapsuleTabBar.horizontalMargin
         let availableWidth = max(0, area.width - accessories.leading - accessories.trailing - 2 * margin)
@@ -513,7 +516,7 @@ open class BoneTabBarController: UITabBarController {
     }
 
     private var capsuleMaterial: ShellMaterial {
-        ShellBarPresentation.supportsNativeCapsule ? .systemGlass : .frostedGlass
+        ShellTabBarPresentation.supportsNativeCapsule ? .systemGlass : .frostedGlass
     }
 
     private func syncAccessoryButtons() {
@@ -621,13 +624,13 @@ open class BoneTabBarController: UITabBarController {
     /// iOS 27.1+ 的竖向系统栏行为；经典栏位会关闭系统竖向迁移。
     @available(iOS 27.1, *)
     open override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
-        resolvedBarPresentation == .classic ? .disabled : .automatic
+        resolvedTabBarPresentation == .classic ? .disabled : .automatic
     }
 
     /// iOS 27.1+ 负责竖向栏行为的子控制器；经典栏位不交给子控制器迁移。
     @available(iOS 27.1, *)
     open override var childForPreferredVerticalBarBehavior: UIViewController? {
-        resolvedBarPresentation == .classic ? nil : selectedViewController
+        resolvedTabBarPresentation == .classic ? nil : selectedViewController
     }
 
 
@@ -959,7 +962,7 @@ open class BoneTabBarController: UITabBarController {
         guard let backgroundHost else { return }
         let surface = backgroundTabSurface
         backgroundHost.layout(in: surface)
-        if !ShellBarPresentation.supportsNativeCapsule, let capsule = surface as? ShellCapsuleTabBar {
+        if !ShellTabBarPresentation.supportsNativeCapsule, let capsule = surface as? ShellCapsuleTabBar {
             backgroundHost.view.layer.cornerRadius = capsule.surfaceCornerRadius
             backgroundHost.view.layer.cornerCurve = .continuous
         } else {

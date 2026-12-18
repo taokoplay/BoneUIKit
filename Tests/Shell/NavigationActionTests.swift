@@ -47,17 +47,17 @@ final class NavigationActionTests: XCTestCase {
     }
     func testAlwaysVisibilityBypassesClassicWidthBudget() async throws {
         let page = ActionFixture()
-        page.presentation = .classic
+        page.navigationPresentation = .classic
         var calls: [String] = []
         page.trailing = [
             NavigationAction(id: "ordinary", title: "普通动作", symbol: "star", priority: Int.max) { calls.append("ordinary") },
             NavigationAction(id: "required", title: "必须一直显示", visibility: .always) { calls.append("required") }
         ]
         let root = ActionFixture()
-        root.presentation = .classic
+        root.navigationPresentation = .classic
         root.trailing = page.trailing
         let nav = BoneNavigationController(rootViewController: root)
-        nav.barPresentation = .classic
+        nav.navigationBarPresentation = .classic
         let mount = try await MountedShellNavigation(nav, width: 320)
         defer { mount.unmount() }
         await mount.layout()
@@ -254,12 +254,12 @@ final class NavigationActionTests: XCTestCase {
         page.contentView.addSubview(input)
         let content = page.contentView
         for _ in 0..<3 {
-            page.presentation = .classic
+            page.navigationPresentation = .classic
             page.refreshScreenConfiguration()
             XCTAssertFalse(page.usesSystemNavigationActionLayout)
             XCTAssertNil(page.navigationItem.pinnedTrailingGroup)
             XCTAssertTrue(items(page).first === item)
-            page.presentation = .system
+            page.navigationPresentation = .system
             page.refreshScreenConfiguration()
             XCTAssertTrue(page.usesSystemNavigationActionLayout)
             XCTAssertEqual(page.navigationItem.pinnedTrailingGroup?.barButtonItems.count, 1)
@@ -336,24 +336,24 @@ final class NavigationActionTests: XCTestCase {
         guard #available(iOS 27.1, *) else { throw XCTSkip("Vertical bars require iOS 27.1") }
         let ordinary = UIViewController()
         let navigation = BoneNavigationController(rootViewController: ordinary)
-        navigation.barPresentation = .classic
+        navigation.navigationBarPresentation = .classic
         XCTAssertEqual(navigation.preferredVerticalBarBehavior, .disabled)
         XCTAssertNil(navigation.childForPreferredVerticalBarBehavior)
-        navigation.barPresentation = .system
+        navigation.navigationBarPresentation = .system
         XCTAssertEqual(navigation.preferredVerticalBarBehavior, .automatic)
         XCTAssertTrue(navigation.childForPreferredVerticalBarBehavior === ordinary)
 
         let tabs = BoneTabBarController(tabs: [ShellTab(id: "ordinary", title: "普通页", symbol: "star", root: UIViewController())])
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         XCTAssertEqual(tabs.preferredVerticalBarBehavior, .disabled)
         XCTAssertNil(tabs.childForPreferredVerticalBarBehavior)
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         XCTAssertEqual(tabs.preferredVerticalBarBehavior, .automatic)
         XCTAssertTrue(tabs.childForPreferredVerticalBarBehavior === tabs.selectedViewController)
     }
 
-    private func host(_ page: ActionFixture, presentation: ShellBarPresentation = .system) {
-        page.presentation = presentation
+    private func host(_ page: ActionFixture, presentation: ShellNavigationBarPresentation = .system) {
+        page.navigationPresentation = presentation
         let navigation = BoneNavigationController(rootViewController: page)
         retainedNavigation = navigation
         navigation.loadViewIfNeeded()
@@ -392,9 +392,9 @@ private final class ActionFixture: BoneViewController {
     var leading: [NavigationAction] = []
     var trailing: [NavigationAction] = []
     var trailingGroups: [NavigationButtonGroup] = []
-    var presentation: ShellBarPresentation = .system
+    var navigationPresentation: ShellNavigationBarPresentation = .system
     override func configureScreen(_ screen: inout ScreenConfiguration) {
-        screen.barPresentation = presentation
+        screen.navigationBarPresentation = navigationPresentation
         screen.navigation.title = "动作适配"
         screen.navigation.leadingModules = leading.map { .button($0) }
         screen.navigation.trailingModules = trailing.map { .button($0) } + trailingGroups.map { .group($0) }
@@ -500,8 +500,8 @@ final class NavigationMenuProviderTests: XCTestCase {
         }
     }
 
-    private func host(_ page: MenuFixture, presentation: ShellBarPresentation = .system) {
-        page.presentation = presentation
+    private func host(_ page: MenuFixture, presentation: ShellNavigationBarPresentation = .system) {
+        page.navigationPresentation = presentation
         let navigation = BoneNavigationController(rootViewController: page)
         retainedNavigation = navigation
         navigation.loadViewIfNeeded()
@@ -533,9 +533,9 @@ final class NavigationMenuProviderTests: XCTestCase {
 private final class MenuFixture: BoneViewController {
     var trailing: [NavigationAction] = []
     var trailingGroups: [NavigationButtonGroup] = []
-    var presentation: ShellBarPresentation = .system
+    var navigationPresentation: ShellNavigationBarPresentation = .system
     override func configureScreen(_ screen: inout ScreenConfiguration) {
-        screen.barPresentation = presentation
+        screen.navigationBarPresentation = navigationPresentation
         screen.navigation.title = "菜单动作"
         screen.navigation.trailingModules = trailing.map { .button($0) } + trailingGroups.map { .group($0) }
     }

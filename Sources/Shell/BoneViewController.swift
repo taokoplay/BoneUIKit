@@ -8,22 +8,27 @@ open class BoneViewController: UIViewController {
     public let contentView = UIView()
     /// 页面独立背景视图；在统一背景模式下由容器背景替代显示。
     public let backgroundView = ShellBackgroundView()
-    /// 当前页面实际采用的栏位呈现模式。
-    public var resolvedBarPresentation: ShellBarPresentation {
+    /// 当前页面实际采用的导航栏呈现模式。
+    public var resolvedNavigationBarPresentation: ShellNavigationBarPresentation {
         if let navigation = navigationController as? BoneNavigationController {
-            return navigation.resolvedBarPresentation
+            return navigation.resolvedNavigationBarPresentation
         }
+        return (screenConfiguration.navigationBarPresentation ?? .system)
+            .resolved(supportsNativeNavigation: ShellNavigationBarPresentation.supportsNativeNavigation)
+    }
+    /// 当前页面实际采用的标签栏呈现模式。
+    public var resolvedTabBarPresentation: ShellTabBarPresentation {
         if let tabs = tabBarController as? BoneTabBarController {
-            return tabs.resolvedBarPresentation
+            return tabs.resolvedTabBarPresentation
         }
-        return (screenConfiguration.barPresentation ?? .system)
-            .resolved(supportsNativeCapsule: ShellBarPresentation.supportsNativeCapsule)
+        return (screenConfiguration.tabBarPresentation ?? .system)
+            .resolved(supportsNativeCapsule: ShellTabBarPresentation.supportsNativeCapsule)
     }
 
     /// iOS 27.1+ 的竖向系统栏行为；经典栏位会关闭系统竖向迁移。
     @available(iOS 27.1, *)
     open override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
-        resolvedBarPresentation == .classic ? .disabled : .automatic
+        resolvedNavigationBarPresentation == .classic ? .disabled : .automatic
     }
 
     /// 页面是否正在使用贯穿页面和栏位的统一背景。
@@ -42,7 +47,7 @@ open class BoneViewController: UIViewController {
     /// iOS 27+ 的原生导航使用系统分组、优先级与溢出，不预先按横向宽度裁剪。
     public var usesSystemNavigationActionLayout: Bool {
         if #available(iOS 27.0, *), navigationController != nil {
-            return resolvedBarPresentation != .classic
+            return resolvedNavigationBarPresentation != .classic
         }
         return false
     }
@@ -64,6 +69,7 @@ open class BoneViewController: UIViewController {
     private var subtitleTitleView: ShellSubtitleTitleView?
     private var customNavigationTitle: ShellNavigationTitleHost?
     private var originalNavigationItemStyle: Int?
+    private var appliedNavigationItemStyle: Int?
 
     @MainActor private final class NavigationActionState {
         var action: NavigationAction
@@ -202,7 +208,7 @@ open class BoneViewController: UIViewController {
     private func normalizeNavigationModuleSpacing() {
         guard !normalizingModuleSpacing else { return }
         let bar: UIView?
-        if resolvedBarPresentation == .classic {
+        if resolvedNavigationBarPresentation == .classic {
             bar = (navigationController as? BoneNavigationController)?.classicNavigationBarView
         } else {
             bar = navigationController?.navigationBar
@@ -278,7 +284,7 @@ open class BoneViewController: UIViewController {
         super.viewSafeAreaInsetsDidChange()
         guard isViewLoaded else { return }
         if let navigation = navigationController as? BoneNavigationController,
-           navigation.resolvedBarPresentation == .classic {
+           navigation.resolvedNavigationBarPresentation == .classic {
             navigation.refreshBarPresentation()
         }
         updateNavigationActions()
@@ -503,23 +509,40 @@ open class BoneViewController: UIViewController {
     private func updateNavigationScrollEdgeEffect(style: ShellNavigationStyle) {
         guard #available(iOS 26.0, *), let primaryScrollView else { return }
         let showsNativeBar = navigationController?.topViewController === self
-            && navigationController?.isNavigationBarHidden == false && resolvedBarPresentation != .classic
+            && navigationController?.isNavigationBarHidden == false && resolvedNavigationBarPresentation != .classic
         ScrollEdgePolicy.top.setSuppressed(showsNativeBar && style.hidesSeparator == true, on: primaryScrollView, by: self)
     }
 
     internal func updateNativeNavigationTitleAlignment() {
         guard #available(iOS 26.0, *) else { return }
         let item = navigationItem
-        if effectiveNavigationStyle.titleAlignment == .leading && resolvedBarPresentation != .classic {
-            if item.style != .browser {
-                originalNavigationItemStyle = item.style.rawValue
-                item.style = .browser
+        let requestedStyle: UINavigationItem.ItemStyle?
+        let alignment: ShellNavigationTitleAlignment? = resolvedNavigationBarPresentation == .classic
+            ? nil : effectiveNavigationStyle.titleAlignment
+        switch alignment {
+        case .leading:
+            requestedStyle = .browser
+        case .center:
+            requestedStyle = .navigator
+        case .system, nil:
+            requestedStyle = nil
+        }
+        if let requestedStyle {
+            if item.style != requestedStyle {
+                if originalNavigationItemStyle == nil {
+                    originalNavigationItemStyle = item.style.rawValue
+                }
+                item.style = requestedStyle
             }
+            appliedNavigationItemStyle = requestedStyle.rawValue
         } else if let originalNavigationItemStyle {
-            self.originalNavigationItemStyle = nil
-            if item.style == .browser, let original = UINavigationItem.ItemStyle(rawValue: originalNavigationItemStyle) {
+            let shouldRestore = appliedNavigationItemStyle == nil
+                || item.style.rawValue == appliedNavigationItemStyle
+            if shouldRestore, let original = UINavigationItem.ItemStyle(rawValue: originalNavigationItemStyle) {
                 item.style = original
             }
+            self.originalNavigationItemStyle = nil
+            appliedNavigationItemStyle = nil
         }
     }
 
@@ -555,7 +578,7 @@ open class BoneViewController: UIViewController {
         navigationItem.largeTitleDisplayMode = usesLargeTitle ? .always : .never
         navigationItem.leftItemsSupplementBackButton = true
         if usesLargeTitle { navigationController?.navigationBar.prefersLargeTitles = true }
-        let alignsInlineTitle = style.titleAlignment == .leading && resolvedBarPresentation != .classic
+        let alignsInlineTitle = style.titleAlignment == .leading && resolvedNavigationBarPresentation != .classic
         let usesSubtitleView: Bool
         if #available(iOS 26.0, *) {
             // UIKit 可将带副标题的标准内联标题居中，即使导航项采用 .browser。
@@ -567,7 +590,7 @@ open class BoneViewController: UIViewController {
             customNavigationTitle.updatePreferredWidth()
             subtitleTitleView = nil
             if #available(iOS 26.0, *) { navigationItem.subtitle = nil }
-            if (navigationController as? BoneNavigationController)?.resolvedBarPresentation == .classic {
+            if (navigationController as? BoneNavigationController)?.resolvedNavigationBarPresentation == .classic {
                 _ = customTitleForClassicBar()
             } else {
                 installNativeCustomTitle()
@@ -624,13 +647,13 @@ open class BoneViewController: UIViewController {
 
     private func syncNativeCustomTitleSize() {
         guard let host = customNavigationTitle, navigationItem.titleView === host,
-              let bar = navigationController?.navigationBar, resolvedBarPresentation != .classic else { return }
+              let bar = navigationController?.navigationBar, resolvedNavigationBarPresentation != .classic else { return }
         host.syncNativeSizeIfNeeded(in: bar)
     }
 
     /// 页面显示完成后恢复脱离窗口的原生导航标题。
     private func restoreNativeCustomTitleIfNeeded() {
-        guard let host = customNavigationTitle, resolvedBarPresentation != .classic,
+        guard let host = customNavigationTitle, resolvedNavigationBarPresentation != .classic,
               let navigation = navigationController, navigation.topViewController === self,
               !navigation.isNavigationBarHidden, !navigation.navigationBar.isHidden,
               let window = navigation.navigationBar.window, viewIfLoaded?.window === window,
@@ -703,7 +726,7 @@ open class BoneViewController: UIViewController {
         )
         let preferredTitleBudget = min(max(88, titleWidth), usableWidth * 0.45)
         let backWidth = backTitle.map { title -> CGFloat in
-            if resolvedBarPresentation == .classic { return ShellClassicNavigationBar.backButtonWidth }
+            if resolvedNavigationBarPresentation == .classic { return ShellClassicNavigationBar.backButtonWidth }
             return min(128, max(44, (title as NSString).size(withAttributes: [.font: buttonFont]).width + 28))
         } ?? 0
         // 返回键先从两侧共享的总宽度中扣除，剩余空间才供标题和动作模块分配。
@@ -758,7 +781,7 @@ open class BoneViewController: UIViewController {
 
     private var reversesTrailingItems: Bool {
         if #available(iOS 26.0, *) { return true }
-        guard resolvedBarPresentation != .classic, let bar = navigationController?.navigationBar else { return true }
+        guard resolvedNavigationBarPresentation != .classic, let bar = navigationController?.navigationBar else { return true }
         // 旧版 UIKit 的 trailing 条目按应用语言方向排列，栏位本身可以由页面另行指定方向。
         return bar.effectiveUserInterfaceLayoutDirection == UIView.userInterfaceLayoutDirection(for: .unspecified)
     }
@@ -809,7 +832,7 @@ open class BoneViewController: UIViewController {
         }
 
         let textStyle = effectiveNavigationStyle.buttons
-        let classic = resolvedBarPresentation == .classic
+        let classic = resolvedNavigationBarPresentation == .classic
         // 由系统 item 承载菜单的单项动作不进入自定义按钮循环。
         for run in runs where run.first.navButton != nil
             && !(run.others.isEmpty && presentsSystemMenu(run.first)) {
@@ -947,7 +970,7 @@ open class BoneViewController: UIViewController {
             }
         }
         if let cluster = state.cluster {
-            if resolvedBarPresentation != .classic {
+            if resolvedNavigationBarPresentation != .classic {
                 // Keep the cluster as the custom view even for one action. UIKit can
                 // detach a bare child button during a navigation-bar relayout,
                 // leaving its glass container visible with no content.
@@ -965,7 +988,7 @@ open class BoneViewController: UIViewController {
         guard action.resolvedImage(traits: traitCollection) == nil else { return 44 }
         let font = effectiveNavigationStyle.buttons.resolvedFont(for: .body, traits: traitCollection)
             ?? UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
-        if resolvedBarPresentation == .classic {
+        if resolvedNavigationBarPresentation == .classic {
             return ShellClassicNavigationBar.textButtonWidth(action.title, font: font)
         }
         return max(44, ceil((action.title as NSString).size(withAttributes: [.font: font]).width) + 20)

@@ -47,17 +47,17 @@ final class IntegrationTests: XCTestCase {
         try withListFixture { window, tabs, page in
             let list = page.list
             for initial in [false, true] {
-                tabs.barPresentation = .classic
+                tabs.tabBarPresentation = .classic
                 list.hidesBottomScrollEdgeEffect = initial
                 XCTAssertEqual(list.bottomEdgeEffect.isHidden, initial)
-                tabs.barPresentation = .capsule
+                tabs.tabBarPresentation = .capsule
                 window.layoutIfNeeded()
                 XCTAssertTrue(list.bottomEdgeEffect.isHidden)
                 list.presentation.hidesBottomScrollEdgeEffect = !initial
                 XCTAssertEqual(list.hidesBottomScrollEdgeEffect, !initial)
                 XCTAssertTrue(list.bottomEdgeEffect.isHidden)
                 page.registerPrimaryScrollView(list)
-                tabs.barPresentation = .classic
+                tabs.tabBarPresentation = .classic
                 window.layoutIfNeeded()
                 XCTAssertEqual(list.bottomEdgeEffect.isHidden, !initial)
             }
@@ -70,10 +70,10 @@ final class IntegrationTests: XCTestCase {
             let table = page.list
             let collection = BoneCollectionView(frame: table.frame, collectionViewLayout: UICollectionViewFlowLayout())
             page.contentView.addSubview(collection)
-            tabs.barPresentation = .classic
+            tabs.tabBarPresentation = .classic
             table.hidesBottomScrollEdgeEffect = true
             collection.hidesBottomScrollEdgeEffect = false
-            tabs.barPresentation = .capsule
+            tabs.tabBarPresentation = .capsule
             window.layoutIfNeeded()
             table.hidesBottomScrollEdgeEffect = false
             XCTAssertTrue(table.bottomEdgeEffect.isHidden)
@@ -86,7 +86,7 @@ final class IntegrationTests: XCTestCase {
             collection.hidesBottomScrollEdgeEffect = false
             XCTAssertFalse(collection.bottomEdgeEffect.isHidden)
             XCTAssertTrue(table.bottomEdgeEffect.isHidden)
-            tabs.barPresentation = .classic
+            tabs.tabBarPresentation = .classic
             window.layoutIfNeeded()
             XCTAssertFalse(table.bottomEdgeEffect.isHidden)
         }

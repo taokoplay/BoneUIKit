@@ -127,7 +127,7 @@ final class ShellClassicNavigationBar: UIView {
             old.removeFromSuperview()
         }
         backdrop.update(material: model.material, showsMediaBackground: model.showsMediaBackground,
-                        hidesSeparator: style.hidesSeparator == true)
+                        hidesSeparator: style.hidesSeparator == true, backgroundColor: style.backgroundColor)
         var elements: [Any] = []
         if model.showsBack { elements.append(backButton) }
         elements.append(contentsOf: leadingButtons)
@@ -205,8 +205,10 @@ final class ShellClassicNavigationBar: UIView {
             let end = max(start, trailing - 4)
             let titleWidth = min(end - start, customTitleView.preferredWidth)
             let titleHeight = min(usableHeight, 44)
-            let center = start + titleWidth / 2
-            var titleFrame = frame(at: center - titleWidth / 2, width: titleWidth)
+            let titleStart = model.style.titleAlignment == .center
+                ? min(max((width - titleWidth) / 2, start), end - titleWidth)
+                : start
+            var titleFrame = frame(at: titleStart, width: titleWidth)
             titleFrame.origin.y += (44 - titleHeight) / 2
             titleFrame.size.height = titleHeight
             customTitleView.frame = titleFrame
@@ -651,13 +653,11 @@ final class ShellClassicTabButton: UIButton {
             badgeLabel.layer.cornerRadius = height / 2
         }
         pillView.frame = selectionPillFrame
-        pillView.layer.cornerRadius = pillView.bounds.height / 2
+        pillView.layer.cornerRadius = min(pillView.bounds.width, pillView.bounds.height) / 2
     }
 
     var selectionPillFrame: CGRect {
-        let inset = bounds.insetBy(dx: 2, dy: 4)
-        let width = max(0, showsCaption ? inset.width : min(inset.width, inset.height))
-        return CGRect(x: bounds.midX - width / 2, y: inset.minY, width: width, height: max(0, inset.height))
+        bounds.insetBy(dx: min(2, bounds.width / 2), dy: min(4, bounds.height / 2))
     }
 
     private func updatePill() {
@@ -684,6 +684,7 @@ private final class ShellClassicBackdrop: UIView {
     private let separator = UIView()
     private let separatorAtTop: Bool
     private var material: ShellMaterial = .automatic
+    private var backgroundTint: UIColor?
     private var showsMediaBackground = false
     private var hidesSeparator = false
 
@@ -717,17 +718,23 @@ private final class ShellClassicBackdrop: UIView {
         NotificationCenter.default.removeObserver(self)
     }
 
-    func update(material: ShellMaterial, showsMediaBackground: Bool, hidesSeparator: Bool = false) {
+    func update(material: ShellMaterial, showsMediaBackground: Bool, hidesSeparator: Bool = false,
+                backgroundColor: UIColor? = nil) {
         self.material = material
+        self.backgroundTint = backgroundColor
         self.showsMediaBackground = showsMediaBackground
         self.hidesSeparator = hidesSeparator
         refreshAppearance()
     }
 
     private func refreshAppearance() {
-        let solid = material == .solid || UIAccessibility.isReduceTransparencyEnabled
+        let resolved = ShellMaterials.currentResolution(for: material).resolved
+        let solid = resolved == .solid || UIAccessibility.isReduceTransparencyEnabled
+        let appliesTint = !solid && !showsMediaBackground
+            && (resolved == .systemGlass || resolved == .frostedGlass)
         isOpaque = solid && !showsMediaBackground
         backgroundColor = isOpaque ? .systemBackground : .clear
+        blurView.backgroundColor = appliesTint ? backgroundTint : nil
         blurView.isHidden = solid || showsMediaBackground
         if blurView.isHidden {
             blurView.effect = nil

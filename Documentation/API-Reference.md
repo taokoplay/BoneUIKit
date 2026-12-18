@@ -16,6 +16,28 @@ navigationController.navigationStyle = ShellNavigationStyle(titleAlignment: .lea
 
 `hidesSeparator` 同时隐藏导航栏底线和已通过 `registerPrimaryScrollView(_:)` 注册的主列表顶部滚动效果。页面可设 `false` 恢复默认行为。
 
+## 导航栏与标签栏呈现
+两类栏位使用不同的枚举，不要用一个共享字段同时配置它们。
+```swift
+let page = LibraryViewController()
+let navigation = BoneNavigationController(rootViewController: page)
+navigation.navigationBarPresentation = .system
+let tabs = BoneTabBarController(tabs: [
+    ShellTab(id: "library", title: "书架", symbol: "books.vertical", root: navigation)
+])
+tabs.tabBarPresentation = .capsule
+```
+页面级配置使用：
+```swift
+override func configureScreen(_ screen: inout ScreenConfiguration) {
+    screen.navigationBarPresentation = .classic
+    screen.tabBarPresentation = .capsule
+    screen.navigation.title = "书架"
+    screen.navigation.style = ShellNavigationStyle(titleAlignment: .center)
+}
+```
+`ShellNavigationBarPresentation` 的值为 `.automatic`、`.classic`、`.system`，不包含 `.capsule`。`ShellTabBarPresentation` 的值为 `.automatic`、`.classic`、`.capsule`、`.system`。页面没有指定对应字段时，分别继承导航控制器或标签栏控制器的配置。
+标题材质与栏位呈现独立：`screen.navigation.material = .solid` 使用普通表面，`.systemGlass` 请求系统玻璃；材质不会改变标题对齐字段的含义。
 导航动作的 ID 在页面内以首次声明为准，先读 leading 再读 trailing。独立取消动作放在 leading，独立确认动作放在 trailing，iOS 27 起原生栏固定首个确认动作。显式按钮组保留所在一侧、组内顺序和整体布局。兼容路径先扣除实际返回键占位，发生溢出时为「更多」按钮预留 44 pt。栏位覆盖应用语言方向时，兼容系统会按栏位的布局方向提交 trailing 模块。
 
 `BoneTableView` 和 `BoneCollectionView` 延续 UIKit 各自的 dataSource / delegate。宿主通过 `onLoad` 安排任务，使用 `finishLoading` 提交匹配请求的数据，保留原生列表复用。`hidesTopScrollEdgeEffect`、`hidesBottomScrollEdgeEffect` 分别控制 iOS 26 起的边缘效果，缺省均沿用系统值。

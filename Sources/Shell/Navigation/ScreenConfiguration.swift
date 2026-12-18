@@ -21,8 +21,10 @@ public enum ShellBackgroundComposition: Equatable {
 public struct ScreenConfiguration {
     /// 当前页面的完整导航配置。
     public var navigation = NavigationConfiguration()
-    /// 页面栏位呈现模式；为空时继承容器模式。
-    public var barPresentation: ShellBarPresentation? = nil
+    /// 页面导航栏呈现模式；为空时继承导航容器模式。
+    public var navigationBarPresentation: ShellNavigationBarPresentation? = nil
+    /// 页面标签栏呈现模式；为空时继承标签栏容器模式。
+    public var tabBarPresentation: ShellTabBarPresentation? = nil
     /// 内容位于安全区内；注册主滚动视图后，浮动标签栏下方会自动保留可滚动内边距。
     public var content: ShellContentPlacement = .safeArea
     /// 浮动标签栏下方主滚动内容的渐隐高度；设为 0 可关闭，单位为点。

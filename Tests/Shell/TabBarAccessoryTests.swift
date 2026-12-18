@@ -13,7 +13,7 @@ final class TabBarAccessoryTests: XCTestCase {
             ShellTabBarAccessory(id: "accessory.plus", icon: .systemSymbol("plus"),
                                  position: .trailing) { actions.append("plus") }
         ]
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         tabs.view.layoutIfNeeded()
 
         guard let bar = tabs.classicTabBarView else { return XCTFail("Classic bar should be visible") }
@@ -47,16 +47,16 @@ final class TabBarAccessoryTests: XCTestCase {
     }
 
     func testCapsuleAccessoriesSitOutsideTheFloatingCapsule() throws {
-        let originalCapability = ShellBarPresentation.capabilityOverride
-        ShellBarPresentation.capabilityOverride = false
-        defer { ShellBarPresentation.capabilityOverride = originalCapability }
+        let originalCapability = ShellTabBarPresentation.capabilityOverride
+        ShellTabBarPresentation.capabilityOverride = false
+        defer { ShellTabBarPresentation.capabilityOverride = originalCapability }
         let tabs = makeTabs()
         var fired = 0
         tabs.tabBarAccessories = [
             ShellTabBarAccessory(id: "accessory.avatar", icon: .systemSymbol("person.crop.circle"),
                                  position: .leading) { fired += 1 }
         ]
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         tabs.view.layoutIfNeeded()
         let capsule = try XCTUnwrap(tabs.capsuleTabBarView)
         let leading = try XCTUnwrap(tabs.leadingAccessoryButtons.first as? ShellTabAccessoryButton)
@@ -86,7 +86,7 @@ final class TabBarAccessoryTests: XCTestCase {
         ShellTabBarAccessoryHosting.slotOverride = true
         defer { ShellTabBarAccessoryHosting.slotOverride = nil }
         let tabs = makeTabs()
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         tabs.tabBarAccessories = [
             ShellTabBarAccessory(id: "accessory.slot", icon: .systemSymbol("plus"), position: .trailing) { }
         ]
@@ -108,23 +108,23 @@ final class TabBarAccessoryTests: XCTestCase {
         let tabs = makeTabs()
         let action = ShellTabBarAccessory(id: "add", icon: .systemSymbol("plus"), position: .trailing) { }
         let original = UITabAccessory(contentView: UIView())
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         tabs.bottomAccessory = original
         tabs.tabBarStyle = ShellTabBarStyle()
         XCTAssertTrue(tabs.bottomAccessory === original)
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         XCTAssertTrue(tabs.bottomAccessory === original)
 
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         tabs.tabBarAccessories = [action]
         let installed = try XCTUnwrap(tabs.bottomAccessory)
         XCTAssertFalse(installed === original)
         XCTAssertTrue(installed.contentView === tabs.nativeTabAccessoryView)
         tabs.tabBarStyle = ShellTabBarStyle()
         XCTAssertTrue(tabs.bottomAccessory === installed)
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         XCTAssertTrue(tabs.bottomAccessory === original)
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         XCTAssertTrue(tabs.bottomAccessory?.contentView === tabs.nativeTabAccessoryView)
         XCTAssertNotNil(tabs.nativeTabAccessoryView)
         tabs.tabBarAccessories = []
@@ -136,7 +136,7 @@ final class TabBarAccessoryTests: XCTestCase {
     func testSystemSlotKeepsHostReplacementOrClearAcrossRefreshAndRemoval() throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("Requires the system accessory slot") }
         let tabs = makeTabs()
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         let action = ShellTabBarAccessory(id: "add", icon: .systemSymbol("plus"), position: .trailing) { }
         let replacements: [(UITabAccessory) -> UITabAccessory?] = [
             { _ in UITabAccessory(contentView: UIView()) },
@@ -156,8 +156,8 @@ final class TabBarAccessoryTests: XCTestCase {
                     tabs.refreshBarPresentation()
                     XCTAssertTrue(tabs.bottomAccessory === replacement)
                     XCTAssertNil(tabs.nativeTabAccessoryView)
-                    tabs.barPresentation = .classic
-                    tabs.barPresentation = .system
+                    tabs.tabBarPresentation = .classic
+                    tabs.tabBarPresentation = .system
                     XCTAssertTrue(tabs.bottomAccessory === replacement)
                 }
                 tabs.tabBarAccessories = []
@@ -174,14 +174,14 @@ final class TabBarAccessoryTests: XCTestCase {
     func testCapsuleAccessoriesUseTheDockOnIOS26() {
         let tabs = makeTabs()
         var fired = 0
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         tabs.tabBarAccessories = [
             ShellTabBarAccessory(id: "accessory.dock", icon: .systemSymbol("magnifyingglass"),
                                  position: .trailing) { fired += 1 }
         ]
         tabs.view.layoutIfNeeded()
 
-        if ShellBarPresentation.supportsNativeCapsule {
+        if ShellTabBarPresentation.supportsNativeCapsule {
             // iOS 26+: a real UITabBar plus a circular button, like the system search dock.
             guard let dock = tabs.dockBarView as? ShellNativeDockBar else {
                 return XCTFail("Capsule accessories should use the dock on iOS 26")
@@ -211,7 +211,7 @@ final class TabBarAccessoryTests: XCTestCase {
         ShellTabBarAccessoryHosting.slotOverride = false
         defer { ShellTabBarAccessoryHosting.slotOverride = nil }
         let tabs = makeTabs()
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         tabs.selectedIndex = 1
         var actions: [String] = []
         tabs.tabBarAccessories = [
@@ -247,7 +247,7 @@ final class TabBarAccessoryTests: XCTestCase {
     func testLegacySelectionInterceptorForwardsToLatestHostAndRestoresIt() throws {
         guard #unavailable(iOS 26.0) else { throw XCTSkip("Requires accessory tab items") }
         let tabs = makeTabs()
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         let initial = AccessorySelectionRecorder(), replacement = AccessorySelectionRecorder()
         replacement.orientations = .landscape
         replacement.allowsSelection = false
@@ -300,7 +300,7 @@ final class TabBarAccessoryTests: XCTestCase {
     func testLegacyInterceptorRestoresSelfDelegateAndKeepsHostWeak() throws {
         guard #unavailable(iOS 26.0) else { throw XCTSkip("Requires accessory tab items") }
         let tabs = makeTabs()
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         tabs.delegate = tabs
         let action = ShellTabBarAccessory(id: "add", icon: .systemSymbol("plus"), position: .trailing) { }
         tabs.tabBarAccessories = [action]
@@ -309,10 +309,10 @@ final class TabBarAccessoryTests: XCTestCase {
         let destination = try XCTUnwrap(tabs.selectedViewController)
         XCTAssertEqual(tabs.delegate?.tabBarController?(tabs, shouldSelect: destination), true)
         tabs.delegate?.tabBarController?(tabs, didSelect: destination)
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         XCTAssertTrue(tabs.delegate === tabs)
 
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         weak var released: AccessorySelectionRecorder?
         autoreleasepool {
             let temporary = AccessorySelectionRecorder()
@@ -329,7 +329,7 @@ final class TabBarAccessoryTests: XCTestCase {
         guard #available(iOS 18.0, *) else { throw XCTSkip("Requires UITab delegate callbacks") }
         guard #unavailable(iOS 26.0) else { throw XCTSkip("Requires accessory tab items") }
         let tabs = makeTabs()
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         let initial = AccessorySelectionRecorder(), replacement = AccessoryTabSelectionRecorder()
         tabs.delegate = initial
         var calls = 0
@@ -369,17 +369,17 @@ final class TabBarAccessoryTests: XCTestCase {
             ShellTabBarAccessory(id: "accessory.left", icon: .systemSymbol("person.crop.circle"),
                                  position: .leading) { }
         ]
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         tabs.view.layoutIfNeeded()
         XCTAssertEqual(tabs.leadingAccessoryButtons.count, 1)
         XCTAssertEqual(tabs.viewControllers?.count, 3, "Self-drawn bars keep the destination list clean")
 
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         tabs.view.layoutIfNeeded()
         XCTAssertEqual(tabs.viewControllers?.count, 4, "Native bars add the accessory as an item")
         XCTAssertTrue(tabs.leadingAccessoryButtons.isEmpty)
 
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         tabs.view.layoutIfNeeded()
         XCTAssertEqual(tabs.viewControllers?.count, 3)
         XCTAssertEqual(tabs.leadingAccessoryButtons.count, 1)
@@ -391,7 +391,7 @@ final class TabBarAccessoryTests: XCTestCase {
             ShellTabBarAccessory(id: "accessory.write", icon: .systemSymbol("square.and.pencil"),
                                  title: "写", position: .leading) { }
         ]
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         tabs.view.layoutIfNeeded()
         let button = try! XCTUnwrap(tabs.leadingAccessoryButtons.first)
         XCTAssertGreaterThan(button.bounds.width, button.bounds.height,
@@ -416,7 +416,7 @@ final class TabBarAccessoryTests: XCTestCase {
             ShellTabBarAccessory(id: "accessory.plus", icon: .systemSymbol("plus"),
                                  position: .trailing) { }
         ]
-        tabs.barPresentation = .classic
+        tabs.tabBarPresentation = .classic
         tabs.view.layoutIfNeeded()
         let button = try! XCTUnwrap(tabs.trailingAccessoryButtons.first)
         // Three destinations plus one accessory split the classic bar into four equal slots.
@@ -427,8 +427,8 @@ final class TabBarAccessoryTests: XCTestCase {
     /// Renders each compatibility bar and compares its accessory surface with the bar's.
     func testAccessorySurfaceMatchesItsBar() {
         for style in ["classic", "capsule"] {
-            if style == "capsule" { ShellBarPresentation.capabilityOverride = false }
-            defer { ShellBarPresentation.capabilityOverride = nil }
+            if style == "capsule" { ShellTabBarPresentation.capabilityOverride = false }
+            defer { ShellTabBarPresentation.capabilityOverride = nil }
             let tabs = makeTabs()
             tabs.tabBarAccessories = [
                 ShellTabBarAccessory(id: "accessory.write", icon: .systemSymbol("square.and.pencil"),
@@ -436,7 +436,7 @@ final class TabBarAccessoryTests: XCTestCase {
                 ShellTabBarAccessory(id: "accessory.search", icon: .systemSymbol("magnifyingglass"),
                                      title: "搜索", position: .trailing) { }
             ]
-            tabs.barPresentation = style == "classic" ? .classic : .capsule
+            tabs.tabBarPresentation = style == "classic" ? .classic : .capsule
             tabs.view.layoutIfNeeded()
 
             let renderer = UIGraphicsImageRenderer(bounds: tabs.view.bounds)
@@ -490,9 +490,9 @@ final class TabBarAccessoryTests: XCTestCase {
     }
 
     func testDockLaysOutSystemBarBesideTheCirclesWithoutOverlap() throws {
-        guard ShellBarPresentation.supportsNativeCapsule else { throw XCTSkip("Dock requires iOS 26") }
+        guard ShellTabBarPresentation.supportsNativeCapsule else { throw XCTSkip("Dock requires iOS 26") }
         let tabs = makeTabs()
-        tabs.barPresentation = .automatic
+        tabs.tabBarPresentation = .automatic
         tabs.view.layoutIfNeeded()
         tabs.tabBar.layoutIfNeeded()
         let nativeSurface = try XCTUnwrap(tabs.tabBar.subviews.filter {
@@ -548,12 +548,12 @@ final class TabBarAccessoryTests: XCTestCase {
     }
 
     func testStandardDockAccessoryUsesNativeGlassPressFeedback() throws {
-        guard #available(iOS 26.0, *), ShellBarPresentation.supportsNativeCapsule,
+        guard #available(iOS 26.0, *), ShellTabBarPresentation.supportsNativeCapsule,
               !UIAccessibility.isReduceTransparencyEnabled, !UIAccessibility.isReduceMotionEnabled else {
             throw XCTSkip("Requires native glass with interactive feedback enabled")
         }
         let tabs = makeTabs()
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         let selected = tabs.selectedViewController
         var actions = 0
         var accessory = ShellTabBarAccessory(id: "accessory.glass", icon: .systemSymbol("sparkles"),
@@ -581,17 +581,17 @@ final class TabBarAccessoryTests: XCTestCase {
     }
 
     func testLeavingDockRemovesItsViewsAndPreservesSelection() throws {
-        guard ShellBarPresentation.supportsNativeCapsule else { throw XCTSkip("Dock requires iOS 26") }
+        guard ShellTabBarPresentation.supportsNativeCapsule else { throw XCTSkip("Dock requires iOS 26") }
         let tabs = makeTabs()
         tabs.selectedIndex = 1
         let selected = tabs.selectedViewController
         let action = ShellTabBarAccessory(id: "accessory.left", icon: .systemSymbol("plus"), position: .leading) { }
-        for target in [ShellBarPresentation.system, .classic, .capsule] {
-            tabs.barPresentation = .automatic
+        for target in [ShellTabBarPresentation.system, .classic, .capsule] {
+            tabs.tabBarPresentation = .automatic
             tabs.tabBarAccessories = [action]
             tabs.view.layoutIfNeeded()
             let dock = try XCTUnwrap(tabs.dockBarView)
-            tabs.barPresentation = target
+            tabs.tabBarPresentation = target
             tabs.tabBarAccessories = []
             tabs.view.layoutIfNeeded()
             XCTAssertNil(dock.superview, "Leaving the dock must remove its bar and circular buttons")
@@ -604,18 +604,18 @@ final class TabBarAccessoryTests: XCTestCase {
 
     func testReplacingOnlyTheHandlerKeepsControlsAndUsesTheLatestAction() throws {
         defer {
-            ShellBarPresentation.capabilityOverride = nil
+            ShellTabBarPresentation.capabilityOverride = nil
             ShellTabBarAccessoryHosting.slotOverride = nil
         }
-        let cases: [(ShellBarPresentation, Bool?, Bool?)] = [
+        let cases: [(ShellTabBarPresentation, Bool?, Bool?)] = [
             (.classic, nil, nil), (.capsule, false, nil), (.capsule, nil, nil),
             (.system, nil, true), (.system, nil, false)
         ]
         for (presentation, capability, slot) in cases {
-            ShellBarPresentation.capabilityOverride = capability
+            ShellTabBarPresentation.capabilityOverride = capability
             ShellTabBarAccessoryHosting.slotOverride = slot
             let tabs = makeTabs()
-            tabs.barPresentation = presentation
+            tabs.tabBarPresentation = presentation
             var calls: [Int] = []
             func accessory(_ value: Int) -> ShellTabBarAccessory {
                 ShellTabBarAccessory(id: "accessory.live", icon: .systemSymbol("plus"),
@@ -652,9 +652,9 @@ final class TabBarAccessoryTests: XCTestCase {
     }
 
     func testClearingDockAccessoriesReleasesCapturedObjects() throws {
-        guard ShellBarPresentation.supportsNativeCapsule else { throw XCTSkip("Dock requires iOS 26") }
+        guard ShellTabBarPresentation.supportsNativeCapsule else { throw XCTSkip("Dock requires iOS 26") }
         let tabs = makeTabs()
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         weak var captured: NSObject?
         do {
             let object = NSObject()
@@ -671,9 +671,9 @@ final class TabBarAccessoryTests: XCTestCase {
     }
 
     func testDockInheritsAndUpdatesNativeTextAppearance() throws {
-        guard ShellBarPresentation.supportsNativeCapsule else { throw XCTSkip("Dock requires iOS 26") }
+        guard ShellTabBarPresentation.supportsNativeCapsule else { throw XCTSkip("Dock requires iOS 26") }
         let tabs = makeTabs()
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         let image = UIGraphicsImageRenderer(size: CGSize(width: 26, height: 26)).image { _ in
             UIColor.systemBlue.setFill()
             UIBezierPath(ovalIn: CGRect(x: 2, y: 2, width: 22, height: 22)).fill()

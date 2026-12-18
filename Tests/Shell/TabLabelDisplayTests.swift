@@ -17,7 +17,7 @@ final class TabLabelDisplayTests: XCTestCase {
         windows.forEach { $0.isHidden = true; $0.rootViewController = nil }
         windows.removeAll()
         previousKeyWindow?.makeKeyAndVisible()
-        ShellBarPresentation.capabilityOverride = nil
+        ShellTabBarPresentation.capabilityOverride = nil
         super.tearDown()
     }
 
@@ -82,8 +82,8 @@ final class TabLabelDisplayTests: XCTestCase {
     }
 
     func testClassicAndCompatibilityCapsuleHideRealLabelsAndCenterIcons() throws {
-        ShellBarPresentation.capabilityOverride = false
-        for presentation in [ShellBarPresentation.classic, .capsule] {
+        ShellTabBarPresentation.capabilityOverride = false
+        for presentation in [ShellTabBarPresentation.classic, .capsule] {
             let tabs = makeTabs(presentation: presentation)
             let controllers = try XCTUnwrap(tabs.viewControllers)
             for mode in ShellTabLabelDisplayMode.allCases {
@@ -113,7 +113,7 @@ final class TabLabelDisplayTests: XCTestCase {
     }
 
     func testNativeDockKeepsOriginalTitlesAndStableModelsForStateChanges() throws {
-        guard ShellBarPresentation.supportsNativeCapsule else { throw XCTSkip("Native dock requires iOS 26") }
+        guard ShellTabBarPresentation.supportsNativeCapsule else { throw XCTSkip("Native dock requires iOS 26") }
         let tabs = makeTabs(presentation: .capsule)
         tabs.tabBarAccessories = [ShellTabBarAccessory(id: "compose", icon: .systemSymbol("plus"), position: .trailing) {}]
         tabs.view.layoutIfNeeded()
@@ -206,14 +206,14 @@ final class TabLabelDisplayTests: XCTestCase {
         XCTAssertEqual(item.accessibilityLabel, "所有页面")
     }
 
-    private func makeTabs(presentation: ShellBarPresentation, count: Int = 3) -> BoneTabBarController {
+    private func makeTabs(presentation: ShellTabBarPresentation, count: Int = 3) -> BoneTabBarController {
         let ids = ["home", "materials", "about"]
         let titles = ["首页", "材质", "关于"]
         let tabs = BoneTabBarController(tabs: (0..<count).map { index in
             ShellTab(id: index < 3 ? ids[index] : "item\(index)",
                      title: index < 3 ? titles[index] : "项目\(index)", symbol: "circle", root: LabelFixture())
         })
-        tabs.barPresentation = presentation
+        tabs.tabBarPresentation = presentation
         let window: UIWindow
         if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive }) {

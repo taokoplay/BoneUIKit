@@ -83,8 +83,8 @@ final class TabSelectedIconTests: XCTestCase {
         let controllers = tabs.viewControllers!
         tabs.selectedIndex = 1
         let selectedController = tabs.selectedViewController
-        for presentation: ShellBarPresentation in [.system, .classic] {
-            tabs.barPresentation = presentation
+        for presentation: ShellTabBarPresentation in [.system, .classic] {
+            tabs.tabBarPresentation = presentation
             for mode: ShellTabSelectedIconMode in [.selectedColor, .selectedImage, .automatic] {
                 var item = try XCTUnwrap(tabs.tabItemConfiguration(for: "first"))
                 item.selectedIconMode = mode
@@ -103,7 +103,7 @@ final class TabSelectedIconTests: XCTestCase {
         try assertColor(actual, at: CGPoint(x: 1.5, y: 3.5), equals: .red)
         try assertColor(actual, at: CGPoint(x: 5.5, y: 3.5), equals: .green)
         XCTAssertEqual(try pixel(actual, at: CGPoint(x: 3.5, y: 3.5))[3], 0)
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
     }
 
     private func makeTabs(normal: UIImage, selected: UIImage?, mode: ShellTabSelectedIconMode) -> BoneTabBarController {

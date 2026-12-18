@@ -23,7 +23,7 @@ final class NavigationTitleViewTests: XCTestCase {
         XCTAssertTrue(page.navigationItem.titleView === host)
         XCTAssertTrue(button.menu === source)
 
-        navigation.barPresentation = .classic
+        navigation.navigationBarPresentation = .classic
         settle(navigation)
         let bar = try XCTUnwrap(navigation.classicNavigationBarView)
         XCTAssertNil(page.navigationItem.titleView)
@@ -33,7 +33,7 @@ final class NavigationTitleViewTests: XCTestCase {
         XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
         XCTAssertTrue(button.menu === source)
 
-        navigation.barPresentation = .system
+        navigation.navigationBarPresentation = .system
         settle(navigation)
         XCTAssertTrue(page.navigationItem.titleView === host)
         XCTAssertTrue(button.isDescendant(of: navigation.navigationBar))
@@ -135,8 +135,8 @@ final class NavigationTitleViewTests: XCTestCase {
             XCTAssertTrue(button.window === navigation.navigationBar.window)
         }
 
-        for presentation in [ShellBarPresentation.system, .classic] {
-            navigation.barPresentation = presentation
+        for presentation in [ShellNavigationBarPresentation.system, .classic] {
+            navigation.navigationBarPresentation = presentation
             settle(navigation)
             expectWidthChange(growing: true) { button.configuration?.title = "Sources" }
             expectWidthChange(growing: true) {
@@ -297,7 +297,7 @@ final class NavigationTitleViewTests: XCTestCase {
 
         let bar: UIView
         if #available(iOS 26.0, *) {
-            XCTAssertEqual(navigation.resolvedBarPresentation, .system)
+            XCTAssertEqual(navigation.resolvedNavigationBarPresentation, .system)
             XCTAssertEqual(page.navigationItem.style, .browser)
             bar = navigation.navigationBar
             for appearance in [page.navigationItem.standardAppearance, page.navigationItem.scrollEdgeAppearance,
@@ -327,11 +327,61 @@ final class NavigationTitleViewTests: XCTestCase {
         page.navigationStyle = .init(titleAlignment: .system, hidesSeparator: false)
         page.refreshScreenConfiguration()
         settle(navigation)
-        XCTAssertEqual(navigation.resolvedBarPresentation, .system)
+        XCTAssertEqual(navigation.resolvedNavigationBarPresentation, .system)
         if #available(iOS 26.0, *) { XCTAssertEqual(page.navigationItem.style, .editor) }
         XCTAssertNil(page.navigationItem.standardAppearance)
         XCTAssertTrue(titleButton.isDescendant(of: navigation.navigationBar))
         XCTAssertTrue(titleButton.menu === menu)
+    }
+    func testExplicitCenterTitleStaysCenteredAcrossSolidAndGlassRenderers() throws {
+        for presentation in [ShellNavigationBarPresentation.system, .classic] {
+            let page = NavigationTitleFixture()
+            page.navigationMaterial = .solid
+            page.navigationStyle = .init(titleAlignment: .center)
+            let navigation = show(page, presentation: presentation)
+            let bar: UIView
+            switch presentation {
+            case .classic:
+                bar = try XCTUnwrap(navigation.classicNavigationBarView)
+            default:
+                bar = navigation.navigationBar
+            }
+            for material in [ShellMaterial.solid, .systemGlass] {
+                page.navigationMaterial = material
+                page.refreshScreenConfiguration()
+                settle(navigation)
+                let title = try XCTUnwrap(findView(in: bar) { ($0 as? UILabel)?.text == "Semantic title" } as? UILabel)
+                let frame = title.convert(title.bounds, to: bar)
+                XCTAssertEqual(frame.midX, bar.bounds.midX, accuracy: 1.5)
+            }
+            let custom = makeButton("Custom title")
+            page.customTitle = custom
+            page.refreshScreenConfiguration()
+            settle(navigation)
+            let customFrame = custom.convert(custom.bounds, to: bar)
+            XCTAssertEqual(customFrame.midX, bar.bounds.midX, accuracy: 1.5)
+            if case .system = presentation {
+                if #available(iOS 26.0, *) {
+                    XCTAssertEqual(page.navigationItem.style, .navigator)
+                }
+            }
+        }
+    }
+
+    func testClassicGlassNavigationUsesStyleBackgroundTint() throws {
+        guard !UIAccessibility.isReduceTransparencyEnabled else {
+            throw XCTSkip("减少透明度会将玻璃解析为实色")
+        }
+        let tint = UIColor(red: 0.18, green: 0.42, blue: 0.76, alpha: 0.37)
+        let bar = ShellClassicNavigationBar()
+        bar.frame = CGRect(x: 0, y: 0, width: 390, height: 44)
+        bar.update(title: "Title", subtitle: nil, largeTitle: false, showsBack: false,
+                   leadingItems: [], trailingItems: [],
+                   style: ShellNavigationStyle(backgroundColor: tint),
+                   material: .frostedGlass, showsMediaBackground: false)
+        bar.layoutIfNeeded()
+        let effect = try XCTUnwrap(findView(in: bar) { $0 is UIVisualEffectView } as? UIVisualEffectView)
+        XCTAssertTrue(effect.backgroundColor?.isEqual(tint) == true)
     }
 
     func testHiddenSeparatorRestoresTopEdgeOnBarVisibilityAndScrollViewChanges() throws {
@@ -376,9 +426,9 @@ final class NavigationTitleViewTests: XCTestCase {
         return button
     }
 
-    private func show(_ page: BoneViewController, presentation: ShellBarPresentation) -> BoneNavigationController {
+    private func show(_ page: BoneViewController, presentation: ShellNavigationBarPresentation) -> BoneNavigationController {
         let navigation = BoneNavigationController(rootViewController: page)
-        navigation.barPresentation = presentation
+        navigation.navigationBarPresentation = presentation
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive }
         let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
@@ -416,11 +466,13 @@ private final class NavigationTitleFixture: BoneViewController {
     var usesLargeTitle = false
     var trailingModules: [NavigationModule] = []
     var navigationStyle: ShellNavigationStyle?
+    var navigationMaterial: ShellMaterial = .automatic
 
     override func configureScreen(_ screen: inout ScreenConfiguration) {
         screen.navigation.title = "Semantic title"
         screen.navigation.subtitle = "Standard subtitle"
         screen.navigation.usesLargeTitle = usesLargeTitle
+        screen.navigation.material = navigationMaterial
         screen.navigation.titleView = customTitle
         screen.navigation.style = navigationStyle
         screen.navigation.trailingModules = trailingModules

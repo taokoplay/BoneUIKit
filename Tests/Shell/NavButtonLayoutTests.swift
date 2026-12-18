@@ -31,7 +31,7 @@ final class NavButtonLayoutTests: XCTestCase {
         let page = NavButtonPage()
         page.modules = [.group(group)]
         let nav = BoneNavigationController(rootViewController: page)
-        nav.barPresentation = .classic
+        nav.navigationBarPresentation = .classic
         nav.loadViewIfNeeded()
         page.loadViewIfNeeded()
         page.view.bounds.size = CGSize(width: 640, height: 640)
@@ -58,7 +58,7 @@ final class NavButtonLayoutTests: XCTestCase {
                 .button(button("more"))
             ]
             let nav = BoneNavigationController(rootViewController: page)
-            nav.barPresentation = .system
+            nav.navigationBarPresentation = .system
             let mount = try await MountedShellNavigation(nav, width: 375, direction: direction)
             defer { mount.unmount() }
             await mount.layout()
@@ -104,7 +104,7 @@ final class NavButtonLayoutTests: XCTestCase {
         more.navButton?.normal.effect = .material(.systemGlass)
         page.modules = [.group(group), .button(more)]
         let nav = BoneNavigationController(rootViewController: page)
-        nav.barPresentation = .system
+        nav.navigationBarPresentation = .system
         nav.loadViewIfNeeded()
         page.loadViewIfNeeded()
         page.view.bounds.size = CGSize(width: 900, height: 650)
@@ -149,7 +149,7 @@ final class NavButtonLayoutTests: XCTestCase {
         let page = NavButtonPage()
         page.modules = [.group(group)]
         let nav = BoneNavigationController(rootViewController: page)
-        nav.barPresentation = .system
+        nav.navigationBarPresentation = .system
         let mount = try await MountedShellNavigation(nav, width: 375)
         defer { mount.unmount() }
         await mount.layout()
@@ -397,7 +397,7 @@ final class NavButtonLayoutTests: XCTestCase {
         let page = NavButtonPage()
         page.modules = [.button(action("a")), .button(action("b")), .button(action("c"))]
         let nav = BoneNavigationController(rootViewController: page)
-        nav.barPresentation = .classic
+        nav.navigationBarPresentation = .classic
         nav.loadViewIfNeeded()
         page.loadViewIfNeeded()
         page.view.bounds.size = CGSize(width: 320, height: 640)
@@ -446,7 +446,7 @@ final class NavButtonLayoutTests: XCTestCase {
         page.modules = [.button(done), .button(action("a") { calls.append("a") }), .button(action("b") { calls.append("b") })]
         let root = UIViewController()
         let nav = BoneNavigationController(rootViewController: root)
-        nav.barPresentation = .classic
+        nav.navigationBarPresentation = .classic
         nav.setViewControllers([root, page], animated: false)
         let mount = try await MountedShellNavigation(nav, width: 320)
         defer { mount.unmount() }
@@ -502,7 +502,7 @@ final class NavButtonLayoutTests: XCTestCase {
         let tail = action("tail", width: 60)
         page.leadingModules = [.button(action("first", width: 116)), .group(group), .button(tail)]
         let nav = BoneNavigationController(rootViewController: page)
-        nav.barPresentation = .classic
+        nav.navigationBarPresentation = .classic
         // 留出外屏的横向安全区，在同一可用宽度上分别构造强制溢出与整组可见两种状态。
         let mount = try await MountedShellNavigation(nav, width: 360)
         defer { mount.unmount() }
@@ -530,7 +530,7 @@ final class NavButtonLayoutTests: XCTestCase {
     func testExplicitGroupReordersBetweenRenderersAndRestoresStandardItem() throws {
         let page = NavButtonPage()
         let nav = BoneNavigationController(rootViewController: page)
-        nav.barPresentation = .system
+        nav.navigationBarPresentation = .system
         nav.loadViewIfNeeded()
         nav.view.frame.size = CGSize(width: 800, height: 700)
         page.loadViewIfNeeded()
@@ -563,12 +563,12 @@ final class NavButtonLayoutTests: XCTestCase {
         XCTAssertTrue(cluster.buttons.last === original)
         original.sendActions(for: .primaryActionTriggered)
         XCTAssertEqual(hits, 10)
-        nav.barPresentation = .classic
+        nav.navigationBarPresentation = .classic
         page.refreshScreenConfiguration()
         XCTAssertNil(try groupItem().customView)
         XCTAssertTrue(try groupItem().classicSlot === cluster)
         XCTAssertTrue(cluster.superview === nav.classicNavigationBarView)
-        nav.barPresentation = .system
+        nav.navigationBarPresentation = .system
         page.refreshScreenConfiguration()
         XCTAssertTrue(try groupItem().customView === cluster)
         updated.isEnabled = false

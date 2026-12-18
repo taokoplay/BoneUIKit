@@ -34,8 +34,9 @@ final class ShellCapsuleTabBar: UIView {
     static let horizontalMargin: CGFloat = 12
     static let bottomGap: CGFloat = 8
     static let minimumContentHeight: CGFloat = 52
-    private static let innerPadding: CGFloat = 6
-    private static let minimumItemWidth: CGFloat = 72
+    // Match the iOS 26 capsule's spacing for short titles before fitting the available width.
+    private static let innerPadding: CGFloat = 8
+    private static let minimumItemWidth: CGFloat = 86
     private static let captionSidePadding: CGFloat = 8
     private static let selectionDuration: TimeInterval = 0.22
     private static let selectionAnimationKey = "shell.capsule.selection"
@@ -153,12 +154,10 @@ final class ShellCapsuleTabBar: UIView {
     private func updateContentSize(for model: Model, normalFont: UIFont, selectedFont: UIFont) {
         // Measure all supported caption states so selection keeps the same tab widths.
         var maximumCaptionWidth: CGFloat = 0
-        var hasCaptions = false
         for (index, item) in model.items.enumerated() {
             let mode = model.labelMode(at: index)
             guard mode != .never, model.customContents[ObjectIdentifier(item)] == nil,
                   let title = item.title, !title.isEmpty else { continue }
-            hasCaptions = true
             let caption = title as NSString
             if mode.isVisible(isSelected: false) {
                 maximumCaptionWidth = max(maximumCaptionWidth, caption.size(withAttributes: [.font: normalFont]).width)
@@ -167,9 +166,10 @@ final class ShellCapsuleTabBar: UIView {
                 maximumCaptionWidth = max(maximumCaptionWidth, caption.size(withAttributes: [.font: selectedFont]).width)
             }
         }
-        let captionHeight = hasCaptions ? 2 + max(normalFont.lineHeight, selectedFont.lineHeight) : 0
         let itemWidth = max(Self.minimumItemWidth, ceil(maximumCaptionWidth) + 2 * Self.captionSidePadding)
         let width = model.items.isEmpty ? 0 : 2 * Self.innerPadding + CGFloat(model.items.count) * itemWidth
+        // Reserve the caption line even when titles are hidden so the bar keeps its height.
+        let captionHeight = 2 + max(normalFont.lineHeight, selectedFont.lineHeight)
         let height = max(Self.minimumContentHeight, ceil(25 + captionHeight + 16))
         let size = CGSize(width: width, height: height)
         guard size != measuredContentSize else { return }
@@ -252,7 +252,7 @@ final class ShellCapsuleTabBar: UIView {
         UIView.performWithoutAnimation {
             selectionIndicator.isHidden = false
             selectionIndicator.frame = target
-            layer.cornerRadius = target.height / 2
+            layer.cornerRadius = min(target.width, target.height) / 2
         }
         layer.removeAnimation(forKey: Self.selectionAnimationKey)
         guard shouldAnimate else { return }

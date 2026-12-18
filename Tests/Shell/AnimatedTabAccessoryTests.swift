@@ -62,7 +62,7 @@ final class AnimatedTabAccessoryTests: XCTestCase {
     }
 
     func testSiblingInsertionAndReorderKeepContentInClassicAndCapsule() throws {
-        for presentation in [ShellBarPresentation.classic, .capsule] {
+        for presentation in [ShellTabBarPresentation.classic, .capsule] {
             let tabs = showTabs(presentation)
             let content = MotionProbe()
             var created = 0
@@ -130,7 +130,7 @@ final class AnimatedTabAccessoryTests: XCTestCase {
     }
 
     func testHiddenOnPushResumesOnReturnAndStopsWhenUnmounted() throws {
-        for presentation in [ShellBarPresentation.classic, .capsule] {
+        for presentation in [ShellTabBarPresentation.classic, .capsule] {
             let tabs = showTabs(presentation)
             let nav = try XCTUnwrap(tabs.selectedViewController as? UINavigationController)
             let probe = MotionProbe()
@@ -199,7 +199,7 @@ final class AnimatedTabAccessoryTests: XCTestCase {
             tabs.tabBarAccessories = []
             settle(tabs)
             XCTAssertNil(installed?.superview)
-            XCTAssertEqual(tabs.resolvedBarPresentation, .system)
+            XCTAssertEqual(tabs.resolvedTabBarPresentation, .system)
         }
         XCTAssertNil(installed)
     }
@@ -218,13 +218,13 @@ final class AnimatedTabAccessoryTests: XCTestCase {
         XCTAssertEqual(second.tabBarAccessoryContentMode(for: accessory.id), .unavailable)
     }
 
-    private func showTabs(_ presentation: ShellBarPresentation) -> BoneTabBarController {
+    private func showTabs(_ presentation: ShellTabBarPresentation) -> BoneTabBarController {
         let tabs = BoneTabBarController(tabs: [
             ShellTab(id: "one", title: "One", symbol: "circle", root: BoneViewController()),
             ShellTab(id: "two", title: "Two", symbol: "square", root: BoneViewController()),
             ShellTab(id: "three", title: "Three", symbol: "triangle", root: BoneViewController())
         ])
-        tabs.barPresentation = presentation
+        tabs.tabBarPresentation = presentation
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
         let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))

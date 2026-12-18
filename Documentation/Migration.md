@@ -11,6 +11,27 @@ NiceBook 的等价基线是 Shell `0.15.1`、Table `0.1.0`、Popover `0.6.1`。�
 | Popover（独立 Demo 依赖） | `b5e94d698a652d34771f796479d0d1b6b8d61b85` | Git 标签 `v0.6.1` |
 
 打开修复后的组合 Demo 可以在实际导航栏里使用 `BoneMenuView.makeNavigationMenu`。旧系统通过 Shell 的 `handler` 打开阅读设置。列表只注册自身为主滚动视图，避免宿主额外写入固定 TabBar 高度。
+## v0.2.0 栏位 API 迁移
+
+`ShellBarPresentation` 和共享的 `barPresentation` 已删除。导航栏、标签栏现在必须分别配置：
+
+| 旧写法 | 新写法 |
+|---|---|
+| `screen.barPresentation = .classic` | `screen.navigationBarPresentation = .classic` 或 `screen.tabBarPresentation = .classic` |
+| `navigation.barPresentation = .system` | `navigation.navigationBarPresentation = .system` |
+| `tabs.barPresentation = .capsule` | `tabs.tabBarPresentation = .capsule` |
+| `page.resolvedBarPresentation` | `page.resolvedNavigationBarPresentation` 或 `page.resolvedTabBarPresentation` |
+
+枚举也分别命名：导航栏使用 `ShellNavigationBarPresentation`，值为 `.automatic`、`.classic`、`.system`；标签栏使用 `ShellTabBarPresentation`，额外提供 `.capsule`。导航栏没有胶囊模式。
+
+页面同时包含导航栈和标签栏时，可以独立设置：
+
+```swift
+screen.navigationBarPresentation = .classic
+screen.tabBarPresentation = .capsule
+```
+
+如果页面不设置对应字段，导航栏继承 `BoneNavigationController.navigationBarPresentation`，标签栏继承 `BoneTabBarController.tabBarPresentation`。更新所有调用点后，重新编译宿主和 Shell 测试目标。
 
 ## ParsingBook 的三个入口
 

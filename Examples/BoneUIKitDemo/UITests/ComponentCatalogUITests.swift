@@ -17,7 +17,7 @@ final class ComponentCatalogUITests: XCTestCase {
     func testShellOpensSDKContainerPreviews() {
         let app = self.open("shell")
         let scenario = app.segmentedControls["demo.shell.scenario"]
-        let navigationStyle = app.buttons["parameter.shell.navigationController.barPresentation"]
+        let navigationStyle = app.buttons["parameter.shell.navigationController.navigationBarPresentation"]
         XCTAssertFalse(app.buttons["demo.shell.tabs"].exists)
         self.tap(navigationStyle)
         self.tap(app.buttons["经典栏"])

@@ -7,18 +7,18 @@ final class CapsuleBarTests: XCTestCase {
     // MARK: - Resolution
 
     func testAutomaticFollowsSystemCapability() {
-        XCTAssertEqual(ShellBarPresentation.automatic.resolved(supportsNativeCapsule: true), .capsule)
-        XCTAssertEqual(ShellBarPresentation.automatic.resolved(supportsNativeCapsule: false), .classic)
+        XCTAssertEqual(ShellTabBarPresentation.automatic.resolved(supportsNativeCapsule: true), .capsule)
+        XCTAssertEqual(ShellTabBarPresentation.automatic.resolved(supportsNativeCapsule: false), .classic)
         // The current runtime resolution matches its own capability.
-        let expected: ShellBarPresentation = ShellBarPresentation.supportsNativeCapsule ? .capsule : .classic
-        XCTAssertEqual(ShellBarPresentation.automatic.resolvedForCurrentSystem, expected)
+        let expected: ShellTabBarPresentation = ShellTabBarPresentation.supportsNativeCapsule ? .capsule : .classic
+        XCTAssertEqual(ShellTabBarPresentation.automatic.resolvedForCurrentSystem, expected)
     }
 
     func testExplicitPresentationKeepsItsAppearanceOnEverySystem() {
         for capability in [true, false] {
-            XCTAssertEqual(ShellBarPresentation.classic.resolved(supportsNativeCapsule: capability), .classic)
-            XCTAssertEqual(ShellBarPresentation.capsule.resolved(supportsNativeCapsule: capability), .capsule)
-            XCTAssertEqual(ShellBarPresentation.system.resolved(supportsNativeCapsule: capability), .system)
+            XCTAssertEqual(ShellTabBarPresentation.classic.resolved(supportsNativeCapsule: capability), .classic)
+            XCTAssertEqual(ShellTabBarPresentation.capsule.resolved(supportsNativeCapsule: capability), .capsule)
+            XCTAssertEqual(ShellTabBarPresentation.system.resolved(supportsNativeCapsule: capability), .system)
         }
     }
 
@@ -32,12 +32,16 @@ final class CapsuleBarTests: XCTestCase {
         XCTAssertEqual(ShellBarRendering.tabBar(.system, supportsNativeCapsule: false), .native)
     }
 
-    func testNavigationHasNoCapsuleFormBelowIOS26() {
-        XCTAssertEqual(ShellBarRendering.navigation(.capsule, supportsNativeCapsule: true), .native)
-        XCTAssertEqual(ShellBarRendering.navigation(.capsule, supportsNativeCapsule: false), .classic)
-        XCTAssertEqual(ShellBarRendering.navigation(.automatic, supportsNativeCapsule: true), .native)
-        XCTAssertEqual(ShellBarRendering.navigation(.automatic, supportsNativeCapsule: false), .classic)
-        XCTAssertEqual(ShellBarRendering.navigation(.classic, supportsNativeCapsule: true), .classic)
+    func testNavigationHasNoCapsuleForm() {
+        XCTAssertEqual(ShellBarRendering.navigation(.system, supportsNativeNavigation: true), .native)
+        XCTAssertEqual(ShellBarRendering.navigation(.automatic, supportsNativeNavigation: true), .native)
+        XCTAssertEqual(ShellBarRendering.navigation(.automatic, supportsNativeNavigation: false), .classic)
+        XCTAssertEqual(ShellBarRendering.navigation(.classic, supportsNativeNavigation: true), .classic)
+    }
+
+    func testTabBarOwnsCapsulePresentation() {
+        XCTAssertEqual(ShellBarRendering.tabBar(.capsule, supportsNativeCapsule: true), .native)
+        XCTAssertEqual(ShellBarRendering.tabBar(.capsule, supportsNativeCapsule: false), .capsule)
     }
 
     // MARK: - Containers
@@ -48,20 +52,20 @@ final class CapsuleBarTests: XCTestCase {
         tabs.loadViewIfNeeded()
         tabs.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
 
-        tabs.barPresentation = .classic
-        XCTAssertEqual(tabs.resolvedBarPresentation, .classic)
+        tabs.tabBarPresentation = .classic
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, .classic)
         XCTAssertNotNil(tabs.classicTabBarView)
         XCTAssertNil(tabs.capsuleTabBarView)
 
-        tabs.barPresentation = .capsule
-        XCTAssertEqual(tabs.resolvedBarPresentation, .capsule)
+        tabs.tabBarPresentation = .capsule
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, .capsule)
 
-        tabs.barPresentation = .automatic
-        let expected: ShellBarPresentation = ShellBarPresentation.supportsNativeCapsule ? .capsule : .classic
-        XCTAssertEqual(tabs.resolvedBarPresentation, expected)
+        tabs.tabBarPresentation = .automatic
+        let expected: ShellTabBarPresentation = ShellTabBarPresentation.supportsNativeCapsule ? .capsule : .classic
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, expected)
 
-        tabs.barPresentation = .system
-        XCTAssertEqual(tabs.resolvedBarPresentation, .system)
+        tabs.tabBarPresentation = .system
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, .system)
     }
 
     func testCapsuleBarFloatsAndKeepsItsOwnSafeAreaContribution() throws {
@@ -77,10 +81,10 @@ final class CapsuleBarTests: XCTestCase {
         window.makeKeyAndVisible()
         tabs.view.layoutIfNeeded()
 
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         guard let capsule = tabs.capsuleTabBarView else {
             // iOS 26+ uses the system capsule; there is no self-drawn view to measure.
-            XCTAssertTrue(ShellBarPresentation.supportsNativeCapsule)
+            XCTAssertTrue(ShellTabBarPresentation.supportsNativeCapsule)
             XCTAssertEqual(tabs.extraBottomSpace, 0)
             return
         }
@@ -91,7 +95,7 @@ final class CapsuleBarTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(capsule.frame.height, ShellCapsuleTabBar.minimumContentHeight)
         XCTAssertEqual(tabs.extraBottomSpace, capsule.frame.height + 8, accuracy: 0.5)
 
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         XCTAssertEqual(tabs.extraBottomSpace, 0, accuracy: 0.5)
         XCTAssertNil(tabs.capsuleTabBarView)
         window.isHidden = true
@@ -107,8 +111,8 @@ final class CapsuleBarTests: XCTestCase {
         tabs.selectedIndex = 1
         let selected = tabs.selectedViewController
         for _ in 0..<3 {
-            tabs.barPresentation = .capsule
-            tabs.barPresentation = .automatic
+            tabs.tabBarPresentation = .capsule
+            tabs.tabBarPresentation = .automatic
         }
         XCTAssertEqual(tabs.selectedIndex, 1)
         XCTAssertTrue(tabs.selectedViewController === selected)
@@ -124,8 +128,8 @@ final class CapsuleBarTests: XCTestCase {
         tabs.view.layoutIfNeeded()
         let alpha = tabs.tabBar.alpha
         let hidden = tabs.tabBar.accessibilityElementsHidden
-        tabs.barPresentation = .capsule
-        if ShellBarPresentation.supportsNativeCapsule {
+        tabs.tabBarPresentation = .capsule
+        if ShellTabBarPresentation.supportsNativeCapsule {
             // iOS 26+ draws the capsule natively, so the native bar stays fully functional.
             XCTAssertEqual(tabs.tabBar.alpha, alpha)
             XCTAssertEqual(tabs.tabBar.accessibilityElementsHidden, hidden)
@@ -135,7 +139,7 @@ final class CapsuleBarTests: XCTestCase {
             XCTAssertTrue(tabs.tabBar.accessibilityElementsHidden)
             XCTAssertNotNil(tabs.capsuleTabBarView)
         }
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         XCTAssertEqual(tabs.tabBar.alpha, alpha)
         XCTAssertEqual(tabs.tabBar.accessibilityElementsHidden, hidden)
         XCTAssertEqual(tabs.extraBottomSpace, 0, accuracy: 0.5)
@@ -143,8 +147,8 @@ final class CapsuleBarTests: XCTestCase {
 
     func testCapsuleRendererBelowIOS26OwnsFloatingGeometryAndSelection() {
         // Inject the pre-iOS 26 capability so the SDK capsule renderer runs on any test device.
-        ShellBarPresentation.capabilityOverride = false
-        defer { ShellBarPresentation.capabilityOverride = nil }
+        ShellTabBarPresentation.capabilityOverride = false
+        defer { ShellTabBarPresentation.capabilityOverride = nil }
         let page = CapsuleFixture()
         let tabs = BoneTabBarController(tabs: [
             ShellTab(id: "one", title: "一", symbol: "circle", root: page),
@@ -156,10 +160,9 @@ final class CapsuleBarTests: XCTestCase {
         window.rootViewController = tabs
         window.makeKeyAndVisible()
         tabs.view.layoutIfNeeded()
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         tabs.view.layoutIfNeeded()
-
-        XCTAssertEqual(tabs.resolvedBarPresentation, .capsule)
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, .capsule)
         XCTAssertEqual(tabs.tabBar.alpha, 0)
         guard let capsule = tabs.capsuleTabBarView else {
             XCTFail("The SDK capsule renderer should be visible below iOS 26")
@@ -189,39 +192,38 @@ final class CapsuleBarTests: XCTestCase {
         XCTAssertTrue(updated[2].accessibilityTraits.contains(.selected))
         XCTAssertFalse(updated[0].accessibilityTraits.contains(.selected))
 
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         XCTAssertNil(tabs.capsuleTabBarView)
         XCTAssertEqual(tabs.extraBottomSpace, 0, accuracy: 0.5)
         XCTAssertEqual(tabs.tabBar.alpha, 1)
         window.isHidden = true
     }
 
-    func testCompatibilityCapsuleSizesToTabCountAndAvailableWidth() throws {
-        let originalCapability = ShellBarPresentation.capabilityOverride
-        ShellBarPresentation.capabilityOverride = false
-        defer { ShellBarPresentation.capabilityOverride = originalCapability }
+    func testCompatibilityCapsuleMatchesNativeShortTitleWidthsWhenSpaceAllows() throws {
+        let originalCapability = ShellTabBarPresentation.capabilityOverride
+        ShellTabBarPresentation.capabilityOverride = false
+        defer { ShellTabBarPresentation.capabilityOverride = originalCapability }
         let tabs = BoneTabBarController(tabs: (0..<4).map { index in
             ShellTab(id: "tab\(index)", title: "标签\(index + 1)", symbol: "circle", root: CapsuleFixture())
         })
         let controllers = try XCTUnwrap(tabs.viewControllers)
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         tabs.loadViewIfNeeded()
-        tabs.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
-        var widths: [CGFloat] = []
-        for count in 2...4 {
+        tabs.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        // iOS 26.0 native capsule widths for one to four short titles on a 402 pt iPhone.
+        let referenceWidths: [CGFloat] = [102, 188, 274, 360]
+        for (index, width) in referenceWidths.enumerated() {
+            let count = index + 1
             tabs.setViewControllers(Array(controllers.prefix(count)), animated: false)
             tabs.view.layoutIfNeeded()
             let capsule = try XCTUnwrap(tabs.capsuleTabBarView)
             capsule.layoutIfNeeded()
-            widths.append(capsule.frame.width)
-            XCTAssertEqual(capsule.frame.midX, 195, accuracy: 0.5)
+            XCTAssertEqual(capsule.frame.width, width, accuracy: 0.5)
+            XCTAssertEqual(capsule.frame.midX, 201, accuracy: 0.5)
             let buttons = try XCTUnwrap(capsule.accessibilityElements as? [UIView])
             XCTAssertEqual(buttons.count, count)
             XCTAssertTrue(buttons.allSatisfy { $0.frame.width >= 44 && capsule.bounds.contains($0.frame) })
         }
-        XCTAssertLessThan(widths[0], widths[1])
-        XCTAssertLessThan(widths[1], widths[2])
-        XCTAssertLessThan(widths[2], 390 - 2 * ShellCapsuleTabBar.horizontalMargin)
 
         tabs.view.frame.size.width = 280
         tabs.view.setNeedsLayout()
@@ -229,12 +231,16 @@ final class CapsuleBarTests: XCTestCase {
         let capsule = try XCTUnwrap(tabs.capsuleTabBarView)
         XCTAssertEqual(capsule.frame.width, 280 - 2 * ShellCapsuleTabBar.horizontalMargin, accuracy: 0.5)
         XCTAssertEqual(capsule.frame.midX, 140, accuracy: 0.5)
+        capsule.layoutIfNeeded()
+        let buttons = try XCTUnwrap(capsule.accessibilityElements as? [UIView])
+        XCTAssertEqual(buttons.count, 4)
+        XCTAssertTrue(buttons.allSatisfy { $0.frame.width >= 44 && capsule.bounds.contains($0.frame) })
     }
 
     func testCompatibilityCapsuleUsesFrostedMaterialOverConfiguredBackground() throws {
-        let originalCapability = ShellBarPresentation.capabilityOverride
-        ShellBarPresentation.capabilityOverride = false
-        defer { ShellBarPresentation.capabilityOverride = originalCapability }
+        let originalCapability = ShellTabBarPresentation.capabilityOverride
+        ShellTabBarPresentation.capabilityOverride = false
+        defer { ShellTabBarPresentation.capabilityOverride = originalCapability }
         let (tabs, _) = capsuleContainers(CapsuleFixture())
         let capsule = try XCTUnwrap(tabs.capsuleTabBarView as? ShellCapsuleTabBar)
         let backdrop = try XCTUnwrap(capsule.subviews.compactMap { $0 as? ShellCapsuleBackdrop }.first)
@@ -256,16 +262,16 @@ final class CapsuleBarTests: XCTestCase {
     }
 
     func testPrimaryScrollContentPassesUnderCapsuleAndRestoresClassic() throws {
-        let nativeCapability = ShellBarPresentation.supportsNativeCapsule
-        defer { ShellBarPresentation.capabilityOverride = nil }
+        let nativeCapability = ShellTabBarPresentation.supportsNativeCapsule
+        defer { ShellTabBarPresentation.capabilityOverride = nil }
         for capability in [nativeCapability, false] {
-            ShellBarPresentation.capabilityOverride = capability
+            ShellTabBarPresentation.capabilityOverride = capability
             let page = CapsuleScrollFixture()
             let tabs = BoneTabBarController(tabs: [
                 ShellTab(id: "one", title: "一", symbol: "circle", root: page),
                 ShellTab(id: "two", title: "二", symbol: "square", root: CapsuleFixture())
             ])
-            tabs.barPresentation = .classic
+            tabs.tabBarPresentation = .classic
             let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
             window.rootViewController = tabs
             window.makeKeyAndVisible()
@@ -278,7 +284,7 @@ final class CapsuleBarTests: XCTestCase {
             let action = ShellTabBarAccessory(id: "test.action", icon: .systemSymbol("plus"), position: .trailing) { }
             for actions in [[ShellTabBarAccessory](), [action]] {
                 tabs.tabBarAccessories = actions
-                tabs.barPresentation = .capsule
+                tabs.tabBarPresentation = .capsule
                 tabs.view.layoutIfNeeded()
                 page.view.layoutIfNeeded()
                 let viewport = page.scrollView.convert(page.scrollView.bounds, to: page.view)
@@ -304,7 +310,7 @@ final class CapsuleBarTests: XCTestCase {
                                    "A dismissed keyboard must not shorten the under-glass viewport")
                 }
 
-                tabs.barPresentation = .classic
+                tabs.tabBarPresentation = .classic
                 tabs.view.layoutIfNeeded()
                 page.view.layoutIfNeeded()
                 XCTAssertEqual(page.contentView.frame.maxY,
@@ -323,7 +329,7 @@ final class CapsuleBarTests: XCTestCase {
     func testNonScrollingCapsuleContentKeepsItsSafeBottom() {
         let page = CapsuleFixture()
         let tabs = BoneTabBarController(tabs: [ShellTab(id: "one", title: "一", symbol: "circle", root: page)])
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         tabs.tabBarAccessories = [
             ShellTabBarAccessory(id: "test.action", icon: .systemSymbol("plus"), position: .trailing) { }
         ]
@@ -355,6 +361,32 @@ final class CapsuleBarTests: XCTestCase {
         XCTAssertTrue(view.layer.mask === custom, "Removing the SDK fade cannot remove a newer host mask")
     }
 
+    func testCompatibilityCapsuleKeepsHeightAndSelectionWidthAcrossLabelModes() throws {
+        let originalCapability = ShellTabBarPresentation.capabilityOverride
+        ShellTabBarPresentation.capabilityOverride = false
+        defer { ShellTabBarPresentation.capabilityOverride = originalCapability }
+        let (tabs, _) = capsuleContainers(CapsuleFixture())
+        tabs.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        tabs.view.layoutIfNeeded()
+        let capsule = try XCTUnwrap(tabs.capsuleTabBarView)
+        let heightWithTitles = capsule.frame.height
+        let bottomSpaceWithTitles = tabs.extraBottomSpace
+
+        for mode in [ShellTabLabelDisplayMode.never, .selectedOnly, .always] {
+            tabs.tabBarStyle.labelDisplayMode = mode
+            tabs.view.layoutIfNeeded()
+            capsule.layoutIfNeeded()
+
+            XCTAssertEqual(capsule.frame.height, heightWithTitles, accuracy: 0.5)
+            XCTAssertEqual(tabs.extraBottomSpace, bottomSpaceWithTitles, accuracy: 0.5)
+            let buttons = try XCTUnwrap(capsule.accessibilityElements as? [ShellClassicTabButton])
+            XCTAssertEqual(buttons.count, 2)
+            for button in buttons {
+                XCTAssertEqual(button.selectionPillFrame.width, button.bounds.width - 4, accuracy: 0.5)
+            }
+        }
+    }
+
     func testCompatibilityCapsuleSlidesAndRetargetsDuringRapidTaps() async throws {
         if #available(iOS 26.0, *) { throw XCTSkip("滑动选中提示用于 iOS 26 以下的胶囊") }
         if UIAccessibility.isReduceMotionEnabled { throw XCTSkip("滑动验证需要关闭系统减弱动态效果") }
@@ -363,7 +395,7 @@ final class CapsuleBarTests: XCTestCase {
             ShellTab(id: "two", title: "二", symbol: "square", root: CapsuleFixture()),
             ShellTab(id: "three", title: "三", symbol: "triangle", labelDisplayMode: .never, root: CapsuleFixture())
         ])
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive }
         let previousWindow = scene?.windows.first(where: \.isKeyWindow)
@@ -392,8 +424,8 @@ final class CapsuleBarTests: XCTestCase {
         XCTAssertTrue(buttons[2].accessibilityTraits.contains(.selected))
         XCTAssertEqual(indicator.center.x, buttons[2].center.x, accuracy: 0.5)
         XCTAssertEqual(try XCTUnwrap(indicator.layer.animation(forKey: animationKey)).duration, 0.22, accuracy: 0.001)
-        let targetWidth = indicator.bounds.width
-        XCTAssertLessThan(targetWidth, originalWidth)
+        XCTAssertEqual(indicator.bounds.width, buttons[2].bounds.width - 4, accuracy: 0.5)
+        XCTAssertEqual(indicator.bounds.width, originalWidth, accuracy: 0.5)
 
         let leadingX = buttons[0].center.x
         let trailingX = buttons[2].center.x
@@ -409,8 +441,7 @@ final class CapsuleBarTests: XCTestCase {
             try await Task.sleep(nanoseconds: 5_000_000)
         }
         let beforeRetarget = try XCTUnwrap(movingPosition)
-        XCTAssertGreaterThan(beforeRetarget.width, targetWidth)
-        XCTAssertLessThan(beforeRetarget.width, originalWidth)
+        XCTAssertEqual(beforeRetarget.width, originalWidth, accuracy: 0.5)
         tap(0)
         XCTAssertEqual(tabs.selectedIndex, 0)
         XCTAssertEqual(indicator.center.x, buttons[0].center.x, accuracy: 0.5)
@@ -440,7 +471,7 @@ final class CapsuleBarTests: XCTestCase {
             ShellTab(id: "one", title: "一", symbol: "circle", root: page),
             ShellTab(id: "two", title: "二", symbol: "square", root: CapsuleFixture())
         ])
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         tabs.loadViewIfNeeded()
         tabs.view.layoutIfNeeded()
         guard let navigation = tabs.viewControllers?.first as? BoneNavigationController else {

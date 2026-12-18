@@ -7,7 +7,7 @@ final class TabIconContentTests: XCTestCase {
     private var window: UIWindow?
 
     func testEveryDestinationOwnsTheWholeSlotAndPreservesSelection() throws {
-        for presentation in [ShellBarPresentation.classic, .capsule] {
+        for presentation in [ShellTabBarPresentation.classic, .capsule] {
             let ids = ["one", "two", "three"]
             var icons: [String: IconProbe] = [:]
             var creationCount = 0
@@ -20,7 +20,7 @@ final class TabIconContentTests: XCTestCase {
                 }
                 return ShellTab(id: id, item: .init(title: id, customContent: content), root: BoneViewController())
             })
-            tabs.barPresentation = presentation
+            tabs.tabBarPresentation = presentation
             show(tabs)
             let bar = try XCTUnwrap(tabs.classicTabBarView ?? tabs.capsuleTabBarView)
             let controllers = try XCTUnwrap(tabs.viewControllers)
@@ -77,7 +77,7 @@ final class TabIconContentTests: XCTestCase {
 
     func testSystemHostsTheCustomViewUntilStandardModeIsExplicitlyRestored() throws {
         let tabs = makeTabs()
-        tabs.barPresentation = .system
+        tabs.tabBarPresentation = .system
         show(tabs)
         let standard = try XCTUnwrap(tabs.tabItemConfiguration(for: "one"))
         let artwork = IconProbe()
@@ -85,7 +85,7 @@ final class TabIconContentTests: XCTestCase {
         let configuration = ShellTabItemConfiguration(title: "one", customContent: ShellTabBarCustomContent { artwork })
         XCTAssertTrue(tabs.updateTabItem(id: "one", configuration: configuration))
         settle(tabs)
-        XCTAssertEqual(tabs.resolvedBarPresentation, ShellBarPresentation.supportsNativeCapsule ? .capsule : .classic)
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, ShellTabBarPresentation.supportsNativeCapsule ? .capsule : .classic)
         XCTAssertEqual(tabs.tabItemContentMode(for: "one"), .customView)
         XCTAssertNil(tabs.viewControllers?.first?.tabBarItem.image)
         let neighbour = try XCTUnwrap(findButton("tab.two", in: tabs.view))
@@ -99,7 +99,7 @@ final class TabIconContentTests: XCTestCase {
         XCTAssertNil(artwork.superview)
         XCTAssertEqual(artwork.states.last?.isVisible, false)
         XCTAssertEqual(tabs.tabItemContentMode(for: "one"), .standard)
-        XCTAssertEqual(tabs.resolvedBarPresentation, .system)
+        XCTAssertEqual(tabs.resolvedTabBarPresentation, .system)
         XCTAssertNotNil(tabs.viewControllers?.first?.tabBarItem.image)
         XCTAssertTrue(tabs.selectedViewController === original)
         XCTAssertNil(tabs.tabItemContentMode(for: "missing"))
@@ -107,7 +107,7 @@ final class TabIconContentTests: XCTestCase {
 
     func testRevisionReplacesViewAndRemovingLastConfigurationRestoresNativeDock() throws {
         let tabs = makeTabs()
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         let accessory = ShellTabBarAccessory(id: "add", icon: .systemSymbol("plus"), position: .trailing) { }
         tabs.tabBarAccessories = [accessory]
         show(tabs)
@@ -141,20 +141,20 @@ final class TabIconContentTests: XCTestCase {
         settle(tabs)
         XCTAssertNil(artwork.superview)
         XCTAssertEqual(tabs.tabItemContentMode(for: "one"), .standard)
-        if ShellBarPresentation.supportsNativeCapsule { XCTAssertNotNil(tabs.dockBarView) }
+        if ShellTabBarPresentation.supportsNativeCapsule { XCTAssertNotNil(tabs.dockBarView) }
         XCTAssertTrue(tabs.selectedViewController === navigation)
         XCTAssertTrue(navigation.topViewController === detail)
     }
 
     func testAnOverflowOnlyConfigurationDoesNotMountAView() throws {
         let tabs = makeTabs(count: 6)
-        tabs.barPresentation = .capsule
+        tabs.tabBarPresentation = .capsule
         show(tabs)
         var configuration = try XCTUnwrap(tabs.tabItemConfiguration(for: "tab-5"))
         configuration.customContent = ShellTabBarCustomContent { XCTFail("No slot for the overflow destination"); return IconProbe() }
         XCTAssertTrue(tabs.updateTabItem(id: "tab-5", configuration: configuration))
         XCTAssertEqual(tabs.tabItemContentMode(for: "tab-5"), .unavailable)
-        if ShellBarPresentation.supportsNativeCapsule { XCTAssertNil(tabs.capsuleTabBarView) }
+        if ShellTabBarPresentation.supportsNativeCapsule { XCTAssertNil(tabs.capsuleTabBarView) }
     }
 
     private func makeTabs(count: Int = 3) -> BoneTabBarController {

@@ -55,6 +55,8 @@ public enum ShellNavigationTitleAlignment: String, CaseIterable, Sendable {
     case system
     /// 对齐到界面前缘，排在可见的前置导航控件之后。
     case leading
+    /// 对齐到导航栏的几何中心，不受当前导航项样式影响。
+    case center
 }
 
 /// 导航栏的文字、背景、标题对齐和底部分隔线样式。
