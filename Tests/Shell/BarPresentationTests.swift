@@ -121,6 +121,111 @@ final class BarPresentationTests: XCTestCase {
         XCTAssertNil(tabs.classicTabBarView?.superview)
     }
 
+    func testClassicSurvivesTransientNativeHideWithoutAnotherLayout() throws {
+        let (tabs, navigation) = containers(PresentationFixture())
+        navigation.navigationBarPresentation = .classic
+        navigation.backgroundConfiguration = ShellBackgroundConfiguration(source: .color(.cyan))
+        let oldKey = keyWindow()
+        let window = show(tabs)
+        defer { window.isHidden = true; window.rootViewController = nil; oldKey?.makeKeyAndVisible() }
+        let page = PresentationFixture()
+        navigation.pushViewController(page, animated: false)
+        let header = try XCTUnwrap(navigation.classicNavigationBarView)
+        let background = try XCTUnwrap(navigation.backgroundView)
+        for material in [ShellMaterial.solid, .systemGlass] {
+            page.material = material
+            page.refreshScreenConfiguration()
+            window.layoutIfNeeded()
+            let bottom = header.convert(header.bounds, to: window).maxY
+            XCTAssertGreaterThan(bottom, window.safeAreaInsets.top)
+
+            navigation.navigationBar.isHidden = true
+            navigation.view.setNeedsLayout()
+            navigation.view.layoutIfNeeded()
+            // UIKit 恢复原生栏时不一定再触发导航容器布局。
+            navigation.navigationBar.isHidden = false
+
+            XCTAssertFalse(navigation.isNavigationBarHidden)
+            XCTAssertFalse(header.isHidden)
+            XCTAssertFalse(background.isHidden)
+            XCTAssertEqual(navigation.navigationBar.alpha, 0)
+            XCTAssertEqual(page.contentView.convert(page.contentView.bounds, to: window).minY, bottom, accuracy: 0.5)
+            let title = try XCTUnwrap(descendants(header).first { $0.accessibilityIdentifier == "shell.classic.title" })
+            XCTAssertFalse(title.isHidden)
+            for id in ["shell.classic.back", "action.presentation.increment"] {
+                let button = try XCTUnwrap(controls(in: header).first { $0.accessibilityIdentifier == id })
+                let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
+                let hit = try XCTUnwrap(window.hitTest(point, with: nil))
+                XCTAssertTrue(hit === button || hit.isDescendant(of: button), "\(id) unavailable under \(material)")
+            }
+        }
+    }
+
+    func testClassicExplicitHideRestoresHostInsetAndHidesBackground() throws {
+        let page = PresentationFixture()
+        page.additionalSafeAreaInsets.top = 11
+        let (tabs, navigation) = containers(page)
+        navigation.navigationBarPresentation = .classic
+        navigation.backgroundConfiguration = ShellBackgroundConfiguration(source: .color(.orange))
+        let oldKey = keyWindow()
+        let window = show(tabs)
+        defer { window.isHidden = true; window.rootViewController = nil; oldKey?.makeKeyAndVisible() }
+        let header = try XCTUnwrap(navigation.classicNavigationBarView)
+        let background = try XCTUnwrap(navigation.backgroundView)
+        navigation.setNavigationBarHidden(true, animated: false)
+        navigation.view.layoutIfNeeded()
+        XCTAssertTrue(header.isHidden)
+        XCTAssertTrue(background.isHidden)
+        XCTAssertEqual(page.additionalSafeAreaInsets.top, 11, accuracy: 0.5)
+
+        NotificationCenter.default.post(name: UIWindow.didBecomeKeyNotification, object: window)
+        navigation.view.layoutIfNeeded()
+        XCTAssertTrue(header.isHidden)
+        navigation.isNavigationBarHidden = false
+        window.layoutIfNeeded()
+        XCTAssertFalse(header.isHidden)
+        XCTAssertFalse(background.isHidden)
+        XCTAssertEqual(page.contentView.convert(page.contentView.bounds, to: window).minY,
+                       header.convert(header.bounds, to: window).maxY, accuracy: 0.5)
+    }
+
+    func testClassicFixedBarClearsStatusAreaWhenNativeOriginIsStale() throws {
+        let (tabs, navigation) = containers(PresentationFixture())
+        navigation.navigationBarPresentation = .classic
+        let oldKey = keyWindow()
+        let window = show(tabs)
+        defer { window.isHidden = true; window.rootViewController = nil; oldKey?.makeKeyAndVisible() }
+        let header = try XCTUnwrap(navigation.classicNavigationBarView)
+        let native = navigation.navigationBar
+        let safeTop = navigation.view.safeAreaInsets.top
+        guard safeTop > 0 else { throw XCTSkip("This window has no top status area") }
+        let original = native.frame
+        defer { native.frame = original }
+        native.frame.origin.y -= native.convert(native.bounds, to: navigation.view).minY - navigation.view.bounds.minY
+        navigation.refreshBarPresentation()
+        header.layoutIfNeeded()
+        let title = try XCTUnwrap(descendants(header).first { $0.accessibilityIdentifier == "shell.classic.title" })
+        XCTAssertGreaterThanOrEqual(title.convert(title.bounds, to: navigation.view).minY, safeTop)
+        XCTAssertEqual(header.convert(header.bounds, to: navigation.view).maxY, safeTop + native.bounds.height, accuracy: 0.5)
+    }
+
+    func testClassicRechecksVisibilityOnlyForItsOwnWindow() throws {
+        let (tabs, navigation) = containers(PresentationFixture())
+        navigation.navigationBarPresentation = .classic
+        let oldKey = keyWindow()
+        let window = show(tabs)
+        defer { window.isHidden = true; window.rootViewController = nil; oldKey?.makeKeyAndVisible() }
+        let header = try XCTUnwrap(navigation.classicNavigationBarView)
+        navigation.view.layoutIfNeeded()
+        header.isHidden = true
+        NotificationCenter.default.post(name: UIWindow.didBecomeKeyNotification, object: UIWindow(frame: .zero))
+        navigation.view.layoutIfNeeded()
+        XCTAssertTrue(header.isHidden)
+        NotificationCenter.default.post(name: UIWindow.didBecomeKeyNotification, object: window)
+        navigation.view.layoutIfNeeded()
+        XCTAssertFalse(header.isHidden)
+    }
+
     func testClassicActionsAndRuntimeItemsUseExistingModels() throws {
         let page = PresentationFixture()
         let (tabs, navigation) = containers(page)
@@ -322,12 +427,14 @@ private final class PresentationFixture: BoneViewController {
     let input = UITextField()
     var navigationPresentation: ShellNavigationBarPresentation?
     var tabPresentation: ShellTabBarPresentation?
+    var material: ShellMaterial = .automatic
     var events = 0
     var shared = false
     override func configureScreen(_ screen: inout ScreenConfiguration) {
         screen.navigationBarPresentation = navigationPresentation
         screen.tabBarPresentation = tabPresentation
         screen.navigation.title = "类型与状态"
+        screen.navigation.material = material
         screen.navigation.style = ShellNavigationStyle(title: ShellTextStyle(size: 20, color: .systemBlue, scalesWithDynamicType: false))
         screen.navigation.trailingModules = [NavigationAction(id: "presentation.increment", title: "增加", symbol: "plus", priority: 20, handler: { [weak self] in self?.events += 1 })].map(\.asNavigationModule)
         if shared { screen.backgroundComposition = .unified; screen.background = ShellBackgroundConfiguration(source: .color(.cyan)) }

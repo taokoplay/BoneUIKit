@@ -60,6 +60,11 @@ open class BoneNavigationController: UINavigationController {
                 let bar = ShellClassicNavigationBar()
                 bar.onBack = { [weak self] in self?.popViewController(animated: true) }
                 classicNavigationBar = bar
+                let center = NotificationCenter.default
+                center.addObserver(self, selector: #selector(navigationEnvironmentDidActivate(_:)),
+                                   name: UIWindow.didBecomeKeyNotification, object: nil)
+                center.addObserver(self, selector: #selector(navigationEnvironmentDidActivate(_:)),
+                                   name: UIScene.didActivateNotification, object: nil)
             }
             suppressNativeNavigationBar()
             navigationBar.accessibilityElementsHidden = true
@@ -113,22 +118,59 @@ open class BoneNavigationController: UINavigationController {
         CATransaction.commit()
     }
 
+    @objc private func navigationEnvironmentDidActivate(_ notification: Notification) {
+        guard let window = viewIfLoaded?.window, let source = notification.object as? NSObject,
+              source === window || source === window.windowScene else { return }
+        setNeedsClassicNavigationBarLayout()
+    }
+
+    private func setNeedsClassicNavigationBarLayout() {
+        guard isViewLoaded, resolvedNavigationBarPresentation == .classic else { return }
+        view.setNeedsLayout()
+    }
+
+    private var usesFixedNavigationBar: Bool {
+        !hidesBarsOnSwipe && !hidesBarsOnTap && !hidesBarsWhenKeyboardAppears && !hidesBarsWhenVerticallyCompact
+    }
+
     private func layoutClassicNavigationBar() {
         guard resolvedNavigationBarPresentation == .classic, let bar = classicNavigationBar,
-              let parent = navigationBar.superview, !layingOutClassicNavigationBar else { return }
+              !layingOutClassicNavigationBar else { return }
         layingOutClassicNavigationBar = true
         defer { layingOutClassicNavigationBar = false }
         suppressNativeNavigationBar()
+        if transitionCoordinator == nil { restoreRemovedClassicNavigationInsets() }
+
+        // 非动画隐藏时 UIKit 可直接移除原生栏；先处理容器的显隐请求，再读取栏位几何。
+        if isNavigationBarHidden {
+            bar.isHidden = true
+            if let page = topViewController { classicNavigationInsets[ObjectIdentifier(page)]?.restore() }
+            return
+        }
+        guard let parent = navigationBar.superview else { return }
+        if bar.isHidden && transitionCoordinator?.isInteractive == true { return }
+
         var frame = navigationBar.convert(navigationBar.bounds, to: parent)
         let containerFrame = navigationBar.convert(navigationBar.bounds, to: view)
-        let top = max(0, min(view.safeAreaInsets.top, containerFrame.minY - view.bounds.minY))
-        frame.origin.y -= top
+        let nativeTop = containerFrame.minY - view.bounds.minY
+        let safeTop = view.safeAreaInsets.top
+        // 状态栏切换时，一侧已归零，另一侧可能还保留切换前的高度。
+        let staleOrigin = min(nativeTop, safeTop) < 0.5 && abs(nativeTop - safeTop) > 0.5
+        let isFullWidth = abs(containerFrame.width - view.bounds.width) < 1
+        let top: CGFloat
+        if staleOrigin, nativeTop >= 0, isFullWidth, usesFixedNavigationBar, transitionCoordinator == nil {
+            frame.origin.y -= nativeTop
+            top = safeTop
+        } else {
+            top = max(0, min(safeTop, nativeTop))
+            frame.origin.y -= top
+        }
         frame.size.height += top
-        bar.topInset = top
+        if bar.topInset != top { bar.topInset = top }
         if bar.superview !== parent { parent.insertSubview(bar, aboveSubview: navigationBar) }
         if bar.frame != frame { bar.frame = frame }
-        bar.isHidden = isNavigationBarHidden || navigationBar.isHidden
-        if transitionCoordinator == nil { restoreRemovedClassicNavigationInsets() }
+        // 原生视图的临时隐藏并不代表页面请求隐藏经典栏。
+        bar.isHidden = false
         if let page = topViewController, page.isViewLoaded {
             let id = ObjectIdentifier(page)
             let inset = classicNavigationInsets[id] ?? ClassicNavigationInset(page)
@@ -137,7 +179,7 @@ open class BoneNavigationController: UINavigationController {
             // 容器与页面的原生安全区可能不同；从页面实测值扣除本 SDK 的旧贡献。
             // 保留宿主自己的 additionalSafeAreaInsets，避免遮挡或重复预留栏位高度。
             let pageSafeTopWithoutContribution = page.view.safeAreaInsets.top - inset.contribution
-            let desired: CGFloat = bar.isHidden ? 0 : max(0, headerBottom - max(0, pageSafeTopWithoutContribution))
+            let desired = max(0, headerBottom - max(0, pageSafeTopWithoutContribution))
             if abs(desired - inset.contribution) > 0.1 {
                 var safe = page.additionalSafeAreaInsets
                 safe.top += desired - inset.contribution
@@ -248,6 +290,11 @@ open class BoneNavigationController: UINavigationController {
         shellUnifiedBackgroundHost?.pause()
     }
 
+    open override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        setNeedsClassicNavigationBarLayout()
+    }
+
     /// 导航控制器布局完成后同步经典导航栏和背景位置。
     open override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -260,6 +307,7 @@ open class BoneNavigationController: UINavigationController {
     open override func setNavigationBarHidden(_ hidden: Bool, animated: Bool) {
         let changed = isNavigationBarHidden != hidden
         super.setNavigationBarHidden(hidden, animated: animated)
+        setNeedsClassicNavigationBarLayout()
         if #available(iOS 26.0, *), isViewLoaded, changed {
             ShellBarBackgroundHost.topScreen(in: topViewController)?.refreshNavigationBarLayoutStyle()
         }
@@ -297,6 +345,7 @@ open class BoneNavigationController: UINavigationController {
             coordinator.animate(alongsideTransition: nil) { [weak self] _ in
                 self?.restoreRemovedClassicNavigationInsets()
                 self?.refreshCurrentBackground()
+                self?.setNeedsClassicNavigationBarLayout()
             }
         } else {
             restoreRemovedClassicNavigationInsets()

@@ -290,7 +290,7 @@ final class NavigationTitleViewTests: XCTestCase {
     func testSharedNavigationStyleAlignsTitlesAndRestoresPageOverrides() throws {
         let page = NavigationTitleFixture()
         page.navigationStyle = .init(title: .init(size: 20, scalesWithDynamicType: false))
-        let navigation = show(page, presentation: .system)
+        let navigation = show(page, presentation: .automatic)
         if #available(iOS 26.0, *) { page.navigationItem.style = .editor }
         navigation.navigationStyle = .init(titleAlignment: .leading, hidesSeparator: true)
         settle(navigation)
@@ -307,6 +307,7 @@ final class NavigationTitleViewTests: XCTestCase {
                 XCTAssertNil(appearance.shadowImage)
             }
         } else {
+            XCTAssertEqual(navigation.resolvedNavigationBarPresentation, .classic)
             bar = try XCTUnwrap(navigation.classicNavigationBarView)
             let line = try XCTUnwrap(findView(in: bar) { $0.backgroundColor == .separator })
             XCTAssertTrue(line.isHidden)
@@ -327,6 +328,14 @@ final class NavigationTitleViewTests: XCTestCase {
         page.navigationStyle = .init(titleAlignment: .system, hidesSeparator: false)
         page.refreshScreenConfiguration()
         settle(navigation)
+        if #unavailable(iOS 26.0) {
+            // 标题样式覆盖不改变呈现模式；切回原生栏需要显式请求。
+            XCTAssertEqual(navigation.resolvedNavigationBarPresentation, .classic)
+            let line = try XCTUnwrap(findView(in: bar) { $0.backgroundColor == .separator })
+            XCTAssertFalse(line.isHidden)
+            navigation.navigationBarPresentation = .system
+            settle(navigation)
+        }
         XCTAssertEqual(navigation.resolvedNavigationBarPresentation, .system)
         if #available(iOS 26.0, *) { XCTAssertEqual(page.navigationItem.style, .editor) }
         XCTAssertNil(page.navigationItem.standardAppearance)
