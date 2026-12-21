@@ -9,53 +9,50 @@ final class ShellNavigationBarItem: UIBarButtonItem {
 /// 同侧的连续区段。旧版宽度预算和原生菜单均以同一份分组为准。
 @MainActor
 struct ShellNavButtonRun {
-    let first: NavigationAction
-    private(set) var others: [NavigationAction] = []
+    let actions: [NavigationAction]
+    var first: NavigationAction { actions[0] }
+    /// 兼容布局按一个动作预算，组策略只改布局副本，绝不修改成员的语义和回调。
+    let layoutAction: NavigationAction
     let groupID: String?
     let groupMaterial: ShellMaterial?
     let groupTintColor: UIColor?
     let itemSpacing: CGFloat
     let moduleSpacingAfter: CGFloat
-    /// 模块最终生效的侧栏策略；组声明优先于组内动作声明。
     let sidebarBehavior: ShellNavigationSidebarBehavior
-    var actions: [NavigationAction] { [first] + others }
 
-    init(
-        first: NavigationAction,
-        groupID: String? = nil,
-        groupMaterial: ShellMaterial? = nil,
-        groupTintColor: UIColor? = nil,
-        itemSpacing: CGFloat = 0,
-        moduleSpacingAfter: CGFloat = 0,
-        sidebarBehavior: ShellNavigationSidebarBehavior? = nil
-    ) {
-        self.first = first
-        self.groupID = groupID
-        self.groupMaterial = groupMaterial
-        self.groupTintColor = groupTintColor
-        self.itemSpacing = itemSpacing.isFinite ? max(0, itemSpacing) : 0
-        self.moduleSpacingAfter = moduleSpacingAfter.isFinite ? max(0, moduleSpacingAfter) : 0
-        self.sidebarBehavior = sidebarBehavior ?? first.sidebarBehavior
+    var presentsMenu: Bool {
+        if #available(iOS 16.0, *) { return groupID == nil && first.menuProvider != nil }
+        return false
     }
 
-    private init(
-        actions: [NavigationAction],
-        groupID: String,
-        groupMaterial: ShellMaterial,
-        groupTintColor: UIColor?,
-        itemSpacing: CGFloat,
-        moduleSpacingAfter: CGFloat,
-        sidebarBehavior: ShellNavigationSidebarBehavior
-    ) {
-        precondition(!actions.isEmpty, "Navigation button groups must contain at least one action.")
-        self.first = actions[0]
-        self.others = Array(actions.dropFirst())
-        self.groupID = groupID
-        self.groupMaterial = groupMaterial
-        self.groupTintColor = groupTintColor
-        self.itemSpacing = itemSpacing.isFinite ? max(0, itemSpacing) : 0
-        self.moduleSpacingAfter = moduleSpacingAfter.isFinite ? max(0, moduleSpacingAfter) : 0
-        self.sidebarBehavior = sidebarBehavior
+    var usesCluster: Bool {
+        groupID != nil || (!presentsMenu && (first.style != nil || first.sidebarStyle != nil))
+    }
+
+    private init(first: NavigationAction, moduleSpacingAfter: CGFloat) {
+        actions = [first]
+        layoutAction = first
+        groupID = nil
+        groupMaterial = nil
+        groupTintColor = nil
+        itemSpacing = 0
+        self.moduleSpacingAfter = moduleSpacingAfter
+        sidebarBehavior = first.sidebarBehavior
+    }
+
+    private init(group: NavigationButtonGroup, moduleSpacingAfter: CGFloat) {
+        actions = group.actions
+        var layout = group.actions[0]
+        layout.role = .normal
+        layout.priority = group.priority
+        layout.visibility = group.visibility
+        layoutAction = layout
+        groupID = group.id
+        groupMaterial = group.material
+        groupTintColor = group.tintColor
+        itemSpacing = group.itemSpacing.isFinite ? max(0, group.itemSpacing) : 0
+        self.moduleSpacingAfter = moduleSpacingAfter
+        sidebarBehavior = group.sidebarBehavior
     }
 
 
@@ -69,15 +66,7 @@ struct ShellNavButtonRun {
                 runs.append(Self(first: action, moduleSpacingAfter: after))
             case .group(let group):
                 guard !group.actions.isEmpty else { continue }
-                runs.append(Self(
-                    actions: group.actions,
-                    groupID: group.id,
-                    groupMaterial: group.material,
-                    groupTintColor: group.tintColor,
-                    itemSpacing: group.itemSpacing,
-                    moduleSpacingAfter: after,
-                    sidebarBehavior: group.sidebarBehavior
-                ))
+                runs.append(Self(group: group, moduleSpacingAfter: after))
             }
         }
         return runs
@@ -200,7 +189,7 @@ final class ShellNavButtonCluster: UIView {
 
     /// 使用系统条目的常规厚度，限制横栏测量上限以避开大标题展开的高度。
     private var defaultCircleSide: CGFloat? {
-        guard buttons.contains(where: \.usesDefaultCircle) else { return nil }
+        guard buttons.contains(where: \.usesCircle) else { return nil }
         return min(sidebarItemSide, max(44, barItemCross))
     }
 
@@ -214,13 +203,8 @@ final class ShellNavButtonCluster: UIView {
     /// A small visual does not stretch to fill a 44 pt target. Neighbours divide their
     /// gap; free space at the two ends can complete the outermost targets.
     private var metrics: (lengths: [CGFloat], cross: [CGFloat], before: CGFloat, after: CGFloat) {
-        let circleSide = defaultCircleSide
-        let sizes = buttons.map { button -> CGSize in
-            let fitted = button.preferredVisualSize
-            guard let circleSide, button.usesDefaultCircle else { return fitted }
-            let diameter = max(circleSide, fitted.width, fitted.height)
-            return CGSize(width: diameter, height: diameter)
-        }
+        let circleSide = defaultCircleSide ?? 44
+        let sizes = buttons.map { $0.visualSize(circleSide: circleSide) }
         let lengths = sizes.map { isVertical ? $0.height : $0.width }
         let cross = sizes.map { isVertical ? $0.width : $0.height }
         guard let first = lengths.first, let last = lengths.last else { return ([], [], 0, 0) }
@@ -269,10 +253,9 @@ final class ShellNavButtonCluster: UIView {
             invalidateIntrinsicContentSize()
             scheduleSizeChangeNotification()
         }
-        // 竖排时长度由按钮数量和组内净距决定（两枚即 44×104），横排的 104×44 装不下。
-        // 以自身中心为锚点按目标尺寸收敛，交给系统承载视图按新尺寸摆放。
-        // 只收敛高度：宽度由栏位槽位决定，强行改宽会与系统量测互相触发。
-        if isVertical {
+        // 组和旧版拟合条目按内容申请侧栏长度。独立等比按钮必须尊重 UIKit 分配的槽位。
+        let fitsVerticalSlot = groupSurface.isHidden && buttons.count == 1 && buttons[0].preservesAspectRatio
+        if isVertical && !fitsVerticalSlot {
             let target = intrinsicContentSize
             if abs(bounds.height - target.height) > 0.5 {
                 frame = CGRect(x: frame.minX, y: frame.minY,
@@ -332,13 +315,7 @@ final class ShellNavButtonCluster: UIView {
             let length = squaresWithGroup ? verticalItemSide : m.lengths[i] * scale
             let span = squaresWithGroup ? verticalItemSide : min(cross, m.cross[i])
             let slot = rect(p, length, span)
-            if buttons[i].usesDefaultCircle {
-                let side = min(length, span)
-                buttons[i].frame = CGRect(x: slot.midX - side / 2, y: slot.midY - side / 2,
-                                          width: side, height: side)
-            } else {
-                buttons[i].frame = slot
-            }
+            buttons[i].frame = buttons[i].visualFrame(in: slot)
             let need = max(0, 44 - length)
             let left = i == 0 ? min(p, max(need / 2, need - gap / 2)) : min(gap / 2, need / 2)
             let right = i == buttons.count - 1 ? min(max(0, available - p - length), need - left) : min(gap / 2, need - left)

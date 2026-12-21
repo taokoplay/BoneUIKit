@@ -35,6 +35,9 @@ public struct NavigationButtonGroup {
     public var sidebarBehavior: ShellNavigationSidebarBehavior
     /// 叠加在组表面上的可选着色，与导航栏 `backgroundColor` 使用同一语义。
     public var tintColor: UIColor?
+    /// 组作为一个模块参与空间分配，成员的角色、优先级与显示策略不改变整组布局。
+    public var priority: Int
+    public var visibility: ShellNavigationActionVisibility
 
     /// 创建一个有序按钮组。
     /// - Parameters:
@@ -44,13 +47,17 @@ public struct NavigationButtonGroup {
     ///   - material: 组表面材质；组内按钮自身的 effect 会被 SDK 忽略。
     ///   - sidebarBehavior: 组的侧栏策略；组内动作的同名声明被忽略。
     ///   - tintColor: 叠加在组表面上的着色。
+    ///   - priority: 空间不足时整组的保留优先级。
+    ///   - visibility: 整组是否必须保留。
     public init(
         id: String,
         actions: [NavigationAction],
         itemSpacing: CGFloat = 8,
         material: ShellMaterial = .automatic,
         sidebarBehavior: ShellNavigationSidebarBehavior = .system,
-        tintColor: UIColor? = nil
+        tintColor: UIColor? = nil,
+        priority: Int = 0,
+        visibility: ShellNavigationActionVisibility = .automatic
     ) {
         self.id = id
         self.actions = actions
@@ -58,6 +65,8 @@ public struct NavigationButtonGroup {
         self.material = material
         self.sidebarBehavior = sidebarBehavior
         self.tintColor = tintColor
+        self.priority = priority
+        self.visibility = visibility
     }
 }
 

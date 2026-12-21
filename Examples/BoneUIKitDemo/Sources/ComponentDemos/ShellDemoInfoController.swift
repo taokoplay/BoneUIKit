@@ -13,9 +13,9 @@ private struct ShellDemoSettings {
     enum Modules: Equatable { case button, groupAndButton, crowded, duplicate }
     enum GroupOrder: Equatable { case forward, reversed, single }
     enum Menu: Equatable { case none, flat, nested }
-    enum ButtonContent: Equatable { case inherited, standard, custom }
+    enum ButtonContent: Equatable { case standard, custom }
     enum ButtonInsets: Equatable { case inherited, zero, symmetric, asymmetric }
-    enum DuoStyle: Equatable { case none, inherited, vertical, iPhoneDuo, precedence }
+    enum SidebarStyle: Equatable { case inherit, icon, badge, transparent }
     enum TabRoot: Equatable { case automatic, explicit }
     enum CustomTabContent: Equatable { case standard, badge, unavailable }
     enum Source: Equatable {
@@ -52,7 +52,7 @@ private struct ShellDemoSettings {
     var actionID = "demo.shell.record"
     var actionTitle = "记录"
     var actionSymbol = "checkmark"
-    var actionIcon = ShellDemoGlyph.inherit
+    var actionIcon = ShellDemoGlyph.symbol
     var priority: CGFloat = 10
     var visibility = ShellNavigationActionVisibility.always
     var actionEnabled = true
@@ -67,17 +67,18 @@ private struct ShellDemoSettings {
     var groupMaterial = ShellMaterial.automatic
     var groupSidebar = ShellNavigationSidebarBehavior.system
     var groupTint: UIColor?
+    var groupPriority: CGFloat = 3
+    var groupVisibility = ShellNavigationActionVisibility.automatic
 
     var usesButtonStyle = false
-    var buttonSize = ShellNavButton.Size.inherited
+    var buttonSize = NavigationButtonStyle.Size.automatic
     var buttonIconSize: CGSize?
-    var buttonIcon = ShellDemoGlyph.inherit
     var buttonInsets = ButtonInsets.inherited
-    var buttonEffect = ShellNavButton.Effect.inherited
+    var buttonMaterial: ShellMaterial?
     var buttonTint: UIColor?
-    var buttonContent = ButtonContent.inherited
+    var buttonContent = ButtonContent.standard
     var buttonRevision: CGFloat = 1
-    var duoStyle = DuoStyle.none
+    var sidebarStyle = SidebarStyle.inherit
 
     var tabPresentation = ShellTabBarPresentation.system
     var tabStyleLocation = StyleLocation.container
@@ -197,7 +198,7 @@ final class ShellDemoInfoController: ComponentDemoInfoController {
     override func configureScreen(_ screen: inout ScreenConfiguration) {
         super.configureScreen(&screen)
         screen.navigation.trailingModules = [.button(NavigationAction(
-            id: "demo.shell.reset", title: "恢复默认", symbol: "arrow.counterclockwise", visibility: .always
+            id: "demo.shell.reset", title: "恢复默认", icon: .systemSymbol("arrow.counterclockwise"), visibility: .always
         ) { [weak self] in self?.confirmReset() })]
     }
 
@@ -571,8 +572,7 @@ private extension ShellDemoInfoController {
         let sides = self.enumOptions(Settings.Side.self)
         let materials = self.enumOptions(ShellMaterial.self)
         let sidebar = self.enumOptions(ShellNavigationSidebarBehavior.self)
-        let effects: [(String, ShellNavButton.Effect)] = [("inherited", .inherited), ("none", .none)]
-            + materials.map { ("material · \($0.0)", .material($0.1)) }
+        let buttonMaterials: [(String, ShellMaterial?)] = [("无独立背景", nil)] + materials.map { ($0.0, $0.1) }
         return [
             DemoParameters.section("导航标题与材质", [
                 self.field("navigation.subtitle", \.subtitle),
@@ -583,14 +583,14 @@ private extension ShellDemoInfoController {
             ]),
             DemoParameters.section("导航动作、角色与菜单", [
                 self.field("navigationAction.id", \.actionID), self.field("navigationAction.title", \.actionTitle),
-                self.field("navigationAction.symbol", \.actionSymbol), self.pick("navigationAction.icon", \.actionIcon, ShellDemoGlyph.options),
+                self.pick("navigationAction.icon", \.actionIcon, ShellDemoGlyph.options),
+                self.field("SF Symbol", \.actionSymbol),
                 self.amount("navigationAction.priority", \.priority, -5...20),
                 self.pick("navigationAction.visibility", \.visibility, self.enumOptions(ShellNavigationActionVisibility.self)),
                 self.flag("navigationAction.isEnabled", \.actionEnabled),
                 self.pick("navigationAction.role", \.role, self.enumOptions(ShellNavigationActionRole.self)),
                 self.pick("navigationAction.sidebarBehavior", \.actionSidebar, sidebar),
-                self.pick("navigationAction.menuProvider", \.menu, [("无 · 执行 handler", .none), ("单层动作菜单", .flat), ("子菜单 · 选中与禁用项", .nested)]),
-                self.label("动作、菜单项和自定义标题均会记录回调。iOS 15 使用 SDK 的菜单回退。测试按钮样式时可将菜单设为无。", style: .footnote)
+                self.pick("导航交互", \.menu, [("点击动作", .none), ("系统菜单", .flat), ("系统子菜单", .nested)]),
             ]),
             DemoParameters.section("导航模块、按钮组与溢出", [
                 self.pick("navigation.modules", \.modules, [("单独按钮", .button), ("按钮组与独立按钮", .groupAndButton),
@@ -603,27 +603,26 @@ private extension ShellDemoInfoController {
                 self.pick("navigationButtonGroup.material", \.groupMaterial, materials),
                 self.pick("navigationButtonGroup.sidebarBehavior", \.groupSidebar, sidebar),
                 self.optionalColor("navigationButtonGroup.tintColor", \.groupTint),
+                self.amount("navigationButtonGroup.priority", \.groupPriority, -5...20),
+                self.pick("navigationButtonGroup.visibility", \.groupVisibility, self.enumOptions(ShellNavigationActionVisibility.self)),
                 self.amount("actionLayout.maximumVisible", \.maximumVisible, 0...8), self.layoutStatus,
                 self.label("上方调用 ShellActionLayout.visibleIDs。预览另显示栏位布局实际提交和溢出的动作。", style: .footnote)
             ]),
-            DemoParameters.section("ShellNavButton 外观", [
-                self.flag("navigationAction.navButton", \.usesButtonStyle),
-                self.pick("navButton.normal.size", \.buttonSize, [("inherited", .inherited), ("fitting", .fitting),
-                    ("preferred · 44 × 44", .preferred(CGSize(width: 44, height: 44))),
-                    ("preferred · 80 × 36", .preferred(CGSize(width: 80, height: 36)))]),
-                self.pick("navButton.normal.iconSize", \.buttonIconSize, [("继承", nil), ("14 × 14", CGSize(width: 14, height: 14)),
+            DemoParameters.section("NavigationButtonStyle", [
+                self.flag("navigationAction.style", \.usesButtonStyle),
+                self.pick("style.size", \.buttonSize, [("自动", .automatic), ("正圆", .circle),
+                    ("自定义 · 44 × 44", .custom(width: 44, height: 44)),
+                    ("自定义 · 72 × 36", .custom(width: 72, height: 36))]),
+                self.pick("style.iconSize", \.buttonIconSize, [("图片原尺寸", nil), ("14 × 14", CGSize(width: 14, height: 14)),
                     ("28 × 20", CGSize(width: 28, height: 20))]),
-                self.pick("navButton.normal.icon", \.buttonIcon, ShellDemoGlyph.options),
-                self.pick("navButton.normal.contentInsets", \.buttonInsets, [("继承", .inherited), ("零", .zero),
+                self.pick("style.contentInsets", \.buttonInsets, [("默认", .inherited), ("零", .zero),
                     ("上下 4 · 前后 12", .symmetric), ("上 1 · 前 2 · 下 7 · 后 16", .asymmetric)]),
-                self.pick("navButton.normal.effect", \.buttonEffect, effects),
-                self.optionalColor("navButton.normal.tintColor", \.buttonTint),
-                self.pick("navButton.normal.content", \.buttonContent, [("inherited", .inherited), ("standard", .standard), ("custom · 徽标视图", .custom)]),
-                self.amount("navButton.normal.content.revision", \.buttonRevision, 0...9),
-                self.pick("navButton.vertical / iPhoneDuo", \.duoStyle, [("无侧栏样式", .none), ("继承横栏", .inherited),
-                    ("vertical · 青色紧凑图标", .vertical), ("iPhoneDuo · 大号自定义内容", .iPhoneDuo),
-                    ("两者同时声明 · iPhoneDuo 优先", .precedence)]),
-                self.label("在支持侧栏的 iPhone 和系统上旋转预览，以查看侧栏样式。", style: .footnote)
+                self.pick("style.material", \.buttonMaterial, buttonMaterials),
+                self.optionalColor("style.tintColor", \.buttonTint),
+                self.pick("style.content", \.buttonContent, [("标准内容", .standard), ("自定义徽标", .custom)]),
+                self.amount("style.content.revision", \.buttonRevision, 0...9),
+                self.pick("navigationAction.sidebarStyle", \.sidebarStyle, [("继承横栏", .inherit), ("正圆图标", .icon),
+                    ("自定义徽标", .badge), ("关闭独立背景", .transparent)])
             ]),
             DemoParameters.section("导航文字与颜色", [
                 self.pick("navigationStyle.location", \.navigationStyleLocation, self.enumOptions(Settings.StyleLocation.self)),
@@ -652,12 +651,10 @@ private extension ShellDemoInfoController {
         }
     }
 
-    func navigationButton() -> ShellNavButton? {
-        guard self.settings.usesButtonStyle else { return nil }
+    func navigationButtonStyle() -> NavigationButtonStyle {
         let revision = Int(self.settings.buttonRevision)
-        let content: ShellNavButton.Content
+        let content: NavigationButtonStyle.Content
         switch self.settings.buttonContent {
-        case .inherited: content = .inherited
         case .standard: content = .standard
         case .custom: content = .custom(revision: revision) { ShellDemoBadge(text: "N\(revision)") }
         }
@@ -668,19 +665,21 @@ private extension ShellDemoInfoController {
         case .symmetric: insets = .init(top: 4, leading: 12, bottom: 4, trailing: 12)
         case .asymmetric: insets = .init(top: 1, leading: 2, bottom: 7, trailing: 16)
         }
-        let normal = ShellNavButton.Style(size: self.settings.buttonSize, iconSize: self.settings.buttonIconSize,
-            icon: self.glyph(self.settings.buttonIcon, symbol: "sparkles"), contentInsets: insets,
-            effect: self.settings.buttonEffect, tintColor: self.settings.buttonTint, content: content)
-        let vertical = ShellNavButton.Style(size: .fitting, iconSize: CGSize(width: 17, height: 17), icon: .systemSymbol("bolt.fill"),
-            contentInsets: .init(top: 4, leading: 4, bottom: 4, trailing: 4), effect: .material(.frostedGlass), tintColor: .systemTeal, content: .standard)
-        let duo = ShellNavButton.Style(size: .preferred(CGSize(width: 52, height: 48)), effect: .material(.solid),
-            content: .custom(revision: revision) { ShellDemoBadge(text: "D\(revision)") })
-        switch self.settings.duoStyle {
-        case .none: return .init(normal: normal)
-        case .inherited: return .init(normal: normal, vertical: .init())
-        case .vertical: return .init(normal: normal, vertical: vertical)
-        case .iPhoneDuo: return .init(normal: normal, iPhoneDuo: duo)
-        case .precedence: return .init(normal: normal, vertical: vertical, iPhoneDuo: duo)
+        return NavigationButtonStyle(size: self.settings.buttonSize, iconSize: self.settings.buttonIconSize,
+            contentInsets: insets, material: self.settings.buttonMaterial, tintColor: self.settings.buttonTint, content: content)
+    }
+
+    func navigationSidebarStyle() -> NavigationButtonStyle.Sidebar? {
+        switch self.settings.sidebarStyle {
+        case .inherit: return nil
+        case .transparent: return .init(material: nil)
+        case .icon:
+            return .init(size: .circle, iconSize: CGSize(width: 17, height: 17), icon: .systemSymbol("bolt.fill"),
+                         material: .frostedGlass, tintColor: .systemTeal, content: .standard)
+        case .badge:
+            let revision = Int(self.settings.buttonRevision)
+            return .init(size: .custom(width: 48, height: 72), material: .solid,
+                         content: .custom(revision: revision) { ShellDemoBadge(text: "D\(revision)") })
         }
     }
 
@@ -688,24 +687,28 @@ private extension ShellDemoInfoController {
         -> (leading: [NavigationModule], trailing: [NavigationModule], actions: [NavigationAction]) {
         let id = self.identifier(self.settings.actionID, default: "demo.shell.record")
         let title = self.identifier(self.settings.actionTitle, default: "记录")
-        var action = NavigationAction(id: id, title: title, symbol: self.settings.actionSymbol,
-            priority: Int(self.settings.priority), visibility: self.settings.visibility, isEnabled: self.settings.actionEnabled,
-            role: self.settings.role, sidebarBehavior: self.settings.actionSidebar) { record("\(title) [\(id)]") }
-        if includeStyle {
-            action.icon = self.glyph(self.settings.actionIcon, symbol: "star")
-            action.navButton = self.navigationButton()
-            let menu = self.settings.menu
-            if menu != .none {
-                action.menuProvider = { [weak self] in
-                    let choice = UIAction(title: "记录菜单动作", state: (self?.actionCount ?? 0).isMultiple(of: 2) ? .off : .on) { _ in
-                        record("菜单 · 记录 [\(id)]")
-                    }
-                    let children: [UIMenuElement] = menu == .flat ? [choice] : [choice, UIMenu(title: "更多选项", children: [
-                        UIAction(title: "记录子菜单动作") { _ in record("菜单 · 子菜单 [\(id)]") },
-                        UIAction(title: "禁用动作", attributes: .disabled) { _ in }
-                    ])]
-                    return UIMenu(title: title, children: children)
+        let icon = self.glyph(self.settings.actionIcon, symbol: self.settings.actionSymbol)
+        let handler = { record("\(title) [\(id)]") }
+        let menu = self.settings.menu
+        let action: NavigationAction
+        if menu == .none {
+            let styled = includeStyle && self.settings.usesButtonStyle
+            action = NavigationAction(id: id, title: title, icon: icon,
+                style: styled ? self.navigationButtonStyle() : nil, sidebarStyle: styled ? self.navigationSidebarStyle() : nil,
+                priority: Int(self.settings.priority), visibility: self.settings.visibility, isEnabled: self.settings.actionEnabled,
+                role: self.settings.role, sidebarBehavior: self.settings.actionSidebar, handler: handler)
+        } else {
+            action = .menu(id: id, title: title, icon: icon, priority: Int(self.settings.priority),
+                visibility: self.settings.visibility, isEnabled: self.settings.actionEnabled, role: self.settings.role,
+                sidebarBehavior: self.settings.actionSidebar, fallback: handler) { [weak self] in
+                let choice = UIAction(title: "记录菜单动作", state: (self?.actionCount ?? 0).isMultiple(of: 2) ? .off : .on) { _ in
+                    record("菜单 · 记录 [\(id)]")
                 }
+                let children: [UIMenuElement] = menu == .flat ? [choice] : [choice, UIMenu(title: "更多选项", children: [
+                    UIAction(title: "记录子菜单动作") { _ in record("菜单 · 子菜单 [\(id)]") },
+                    UIAction(title: "禁用动作", attributes: .disabled) { _ in }
+                ])]
+                return UIMenu(title: title, children: children)
             }
         }
 
@@ -725,8 +728,8 @@ private extension ShellDemoInfoController {
         }
         append(.button(action), actions: [action], to: self.settings.actionSide)
         if self.settings.modules != .button {
-            let first = NavigationAction(id: "\(id).next", title: "前进", symbol: "arrow.right", priority: 3) { record("组 · 前进") }
-            let second = NavigationAction(id: "\(id).favorite", title: "收藏", symbol: "heart") { record("组 · 收藏") }
+            let first = NavigationAction(id: "\(id).next", title: "前进", icon: .systemSymbol("arrow.right")) { record("组 · 前进") }
+            let second = NavigationAction(id: "\(id).favorite", title: "收藏", icon: .systemSymbol("heart")) { record("组 · 收藏") }
             let groupActions: [NavigationAction]
             switch self.settings.groupOrder {
             case .forward: groupActions = [first, second]
@@ -735,17 +738,18 @@ private extension ShellDemoInfoController {
             }
             let group = NavigationButtonGroup(id: self.identifier(self.settings.groupID, default: "demo.shell.group"), actions: groupActions,
                 itemSpacing: self.settings.itemSpacing, material: self.settings.groupMaterial,
-                sidebarBehavior: self.settings.groupSidebar, tintColor: self.settings.groupTint)
+                sidebarBehavior: self.settings.groupSidebar, tintColor: self.settings.groupTint,
+                priority: Int(self.settings.groupPriority), visibility: self.settings.groupVisibility)
             append(.group(group), actions: groupActions, to: self.settings.groupSide)
         }
         if self.settings.modules == .crowded {
             for (index, symbol) in ["flag", "bell", "moon", "gift", "bookmark"].enumerated() {
-                let extra = NavigationAction(id: "\(id).extra.\(index + 1)", title: "候选 \(index + 1)", symbol: symbol,
+                let extra = NavigationAction(id: "\(id).extra.\(index + 1)", title: "候选 \(index + 1)", icon: .systemSymbol(symbol),
                                              priority: index + 1) { record("候选 \(index + 1)") }
                 append(.button(extra), actions: [extra], to: self.settings.actionSide)
             }
         } else if self.settings.modules == .duplicate {
-            let duplicate = NavigationAction(id: id, title: "重复动作", symbol: "exclamationmark") { record("重复动作") }
+            let duplicate = NavigationAction(id: id, title: "重复动作", icon: .systemSymbol("exclamationmark")) { record("重复动作") }
             append(.button(duplicate), actions: [duplicate], to: self.settings.actionSide)
         }
         return (leading, trailing, leadingActions + trailingActions)

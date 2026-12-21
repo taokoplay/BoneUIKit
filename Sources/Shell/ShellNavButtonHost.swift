@@ -59,8 +59,8 @@ final class ShellNavButtonHost: UIButton {
         if actionID != action.id { clearCustomContent() }
         actionID = action.id
         actionTitle = action.title
-        icon = action.icon ?? (action.symbol.isEmpty ? nil : .systemSymbol(action.symbol))
-        appearance = action.navButton ?? ShellNavButton()
+        icon = action.displayIcon
+        appearance = action.buttonAppearance ?? ShellNavButton()
         self.textStyle = textStyle
         performAction = perform
         accessibilityIdentifier = "action.\(action.id)"
@@ -115,7 +115,7 @@ final class ShellNavButtonHost: UIButton {
             return target.contains(point) || super.point(inside: point, with: event)
         }
         return super.point(inside: point, with: event)
-        }
+    }
 
     override func accessibilityActivate() -> Bool {
         guard isEnabled, performAction != nil else { return false }
@@ -162,9 +162,14 @@ final class ShellNavButtonHost: UIButton {
         let fitted = Self.size(CGSize(width: natural.width + insets.leading + insets.trailing,
                                       height: natural.height + insets.top + insets.bottom),
                                fallback: CGSize(width: 1, height: 1))
-        if case .preferred(let requested) = style.size {
+        switch style.size {
+        case .circle:
+            setPreferredSize(CGSize(width: 44, height: 44))
+        case .custom(let width, let height):
+            setPreferredSize(Self.size(CGSize(width: width, height: height), fallback: fitted))
+        case .preferred(let requested):
             setPreferredSize(Self.size(requested, fallback: fitted))
-        } else {
+        case .automatic, .inherited, .fitting:
             setPreferredSize(fitted)
         }
         updateCustomState()
@@ -174,14 +179,14 @@ final class ShellNavButtonHost: UIButton {
 
     private func resolveCustomContent() -> CustomContent? {
         for (source, entry) in customContent {
-            let declaration = source == .normal ? appearance.normal.content : appearance.vertical?.content
+            let declaration = source == .normal ? appearance.normal.content : appearance.sidebar?.content
             if case .custom(let revision, _)? = declaration, revision == entry.revision { continue }
             if entry.view?.superview === customSlot { entry.view?.removeFromSuperview() }
             customContent[source] = nil
         }
         guard case .custom(let revision, let makeView) = style.content else { return nil }
         let source: Source
-        if isVertical, case .custom? = appearance.vertical?.content { source = .vertical } else { source = .normal }
+        if isVertical, case .custom? = appearance.sidebar?.content { source = .vertical } else { source = .normal }
         if customContent[source] == nil {
             let candidate = makeView()
             // Never steal another slot's view, or try to add a view to its own descendant.
@@ -244,9 +249,41 @@ final class ShellNavButtonHost: UIButton {
     /// 按钮自己绘制表面时，表面随模块视觉偏移一起移动，图形始终与表面同心。
     private var paintsOwnSurface: Bool { !surface.isHidden }
 
-    /// 组内动作的按钮级材质已在提交前关闭。这一规则只用于有自绘表面的标准图标。
-    var usesDefaultCircle: Bool {
-        style.size == .inherited && style.contentInsets == nil && paintsOwnSurface && image(for: .normal) != nil
+    /// 旧 inherited 只为默认内边距且自带背景的图标保圆。新策略不以材质决定尺寸。
+    var usesCircle: Bool {
+        switch style.size {
+        case .circle: return true
+        case .automatic: return image(for: .normal) != nil
+        case .inherited: return style.contentInsets == nil && paintsOwnSurface && image(for: .normal) != nil
+        default: return false
+        }
+    }
+
+    var preservesAspectRatio: Bool {
+        if case .custom = style.size { return true }
+        return usesCircle
+    }
+
+    func visualSize(circleSide: CGFloat) -> CGSize {
+        guard usesCircle else { return preferredVisualSize }
+        let side = style.size == .circle ? circleSide : max(circleSide, preferredVisualSize.width, preferredVisualSize.height)
+        return CGSize(width: side, height: side)
+    }
+
+    /// 槽位保留命中范围，只缩放其中的视觉外框。
+    func visualFrame(in slot: CGRect) -> CGRect {
+        let size: CGSize
+        if usesCircle {
+            let side = min(slot.width, slot.height)
+            size = CGSize(width: side, height: side)
+        } else if case .custom = style.size, preferredVisualSize.width > 0, preferredVisualSize.height > 0 {
+            let scale = min(1, slot.width / preferredVisualSize.width, slot.height / preferredVisualSize.height)
+            size = CGSize(width: preferredVisualSize.width * scale, height: preferredVisualSize.height * scale)
+        } else {
+            return slot
+        }
+        return CGRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2,
+                      width: size.width, height: size.height)
     }
 
     private func shiftedRect(_ rect: CGRect) -> CGRect {
@@ -278,8 +315,8 @@ final class ShellNavButtonHost: UIButton {
     /// 尺寸取实际布局到的 `bounds`（系统可能把请求宽度压小），位置跟随模块视觉偏移；
     /// 表面、图标和标题因此共用同一份几何，任一项都不会相对其他项错位。
     private var surfaceFrame: CGRect {
-        // 圆形按钮的外框由 cluster 在槽位内等比布局，表面直接使用这个正方形。
-        if usesDefaultCircle { return shiftedRect(bounds) }
+        // 新尺寸策略已在槽位内定好外框，不对某一轴单独补齐。
+        if preservesAspectRatio { return shiftedRect(bounds) }
         var size = bounds.size
         if !moduleVisualOffsetVertical, barItemCross > size.height, size.height > 0 {
             size.height = barItemCross
@@ -306,7 +343,9 @@ final class ShellNavButtonHost: UIButton {
 
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let proposal = Self.size(size, fallback: preferredVisualSize)
-        return CGSize(width: min(proposal.width, preferredVisualSize.width), height: min(proposal.height, preferredVisualSize.height))
+        let limit = CGSize(width: min(proposal.width, preferredVisualSize.width),
+                           height: min(proposal.height, preferredVisualSize.height))
+        return visualFrame(in: CGRect(origin: .zero, size: limit)).size
     }
 
     override func contentRect(forBounds bounds: CGRect) -> CGRect {
@@ -388,7 +427,7 @@ final class ShellNavButtonHost: UIButton {
     /// 按显式输入刷新按钮表面。显式参数便于在不改变设备辅助功能设置的前提下做确定性测试。
     /// - Parameter reduceTransparency: 是否按“减少透明度”解析材质。
     func updateMaterial(reduceTransparency: Bool) {
-        guard let requested = style.effect.material else {
+        guard let requested = style.material else {
             surface.isHidden = true
             clipsToBounds = true
             backgroundColor = .clear

@@ -1,5 +1,14 @@
 # 变更记录
 
+## v0.3.0 · 2026-12-21
+
+### 导航按钮
+- `NavigationAction` 新增 `style` 和 `sidebarStyle`，图标统一用 `icon` 指定。侧栏可按字段覆盖横栏样式，显式传 `material: nil` 可关闭独立背景。
+- `NavigationButtonStyle.Size` 提供 `.automatic`、`.circle` 和 `.custom(width:height:)`。正圆跟随栏位厚度，自定义外框在空间不足时等比缩小，`iconSize` 默认使用图标自身尺寸。
+- 新增 `NavigationAction.menu`，区分系统菜单与普通点击动作，并提供旧系统回退回调。
+- 按钮组由 `NavigationButtonGroup` 统一控制背景、侧栏策略及溢出。原先配置在首个成员上的 `priority` 和 `visibility` 需移到组上。
+- 保留旧调用入口。穷举 `ShellNavButton.Size` 的代码需补齐新增分支，详见[导航按钮迁移](Documentation/Migration.md#导航按钮迁移)。
+
 ## v0.2.1 · 2026-12-20
 
 ### 修复

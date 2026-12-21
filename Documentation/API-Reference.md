@@ -40,6 +40,46 @@ override func configureScreen(_ screen: inout ScreenConfiguration) {
 标题材质与栏位呈现独立：`screen.navigation.material = .solid` 使用普通表面，`.systemGlass` 请求系统玻璃；材质不会改变标题对齐字段的含义。
 导航动作的 ID 在页面内以首次声明为准，先读 leading 再读 trailing。独立取消动作放在 leading，独立确认动作放在 trailing，iOS 27 起原生栏固定首个确认动作。显式按钮组保留所在一侧、组内顺序和整体布局。兼容路径先扣除实际返回键占位，发生溢出时为「更多」按钮预留 44 pt。栏位覆盖应用语言方向时，兼容系统会按栏位的布局方向提交 trailing 模块。
 
+### 导航按钮
+
+`NavigationAction` 声明动作的标题、图标与点击行为。无样式的独立动作使用栏位标准按钮。需要控制外框时传入 `NavigationButtonStyle`；系统返回键不受此配置影响。
+
+```swift
+let add = NavigationAction(
+    id: "add", title: "添加", icon: .systemSymbol("plus"),
+    style: .init(size: .circle, material: .systemGlass),
+    sidebarStyle: .init(size: .custom(width: 48, height: 72))
+) { /* 添加 */ }
+let save = NavigationAction(
+    id: "save", title: "保存",
+    style: .init(size: .custom(width: 72, height: 36), material: .systemGlass)
+) { /* 保存 */ }
+screen.navigation.trailingModules = [.button(add), .button(save)]
+```
+
+| `style.size` | 视觉外框（pt） |
+|---|---|
+| `.automatic`（默认） | 标准图标按栏位与内容自适应，文字和自定义视图按内容拟合。 |
+| `.circle` | 直径跟随栏位，受限时按短边等比缩小。图标、文字、内边距、材质和自定义内容不改变外形。 |
+| `.custom(width:height:)` | 使用指定宽高，空间不足时等比缩小。不会为匹配栏高而单独拉伸某一边。 |
+
+`iconSize` 默认 `nil`，按图片自身的 point 尺寸绘制；指定后等比适配到该区域。`contentInsets` 控制内容留白。`content: .custom(revision:makeView:)` 替换内容，更新 revision 可重建视图。触控区域与视觉尺寸分开计算，空间允许时至少 44 pt。
+
+`material` 控制按钮自己的背景，`tintColor` 为该背景着色。`sidebarBehavior` 决定位置；实际进入侧栏后 `sidebarStyle` 只覆盖已填字段，可用 `icon` 替换横栏图标。省略 `material` 表示继承，`sidebarStyle: .init(material: nil)` 明确关闭独立背景。
+
+`NavigationButtonGroup` 使用整组的 `material`、`tintColor`、`sidebarBehavior`、`priority`（默认 0）与 `visibility`（默认 `.automatic`），不取第一项的策略。成员保持自己的内容、启用状态与回调。组内不画单独的背景，也不展开成员的系统菜单。`itemSpacing` 是组内间距，`moduleSpacing` 是模块间距。
+
+```swift
+let more = NavigationAction.menu(id: "more", title: "更多", icon: .systemSymbol("ellipsis"),
+                                 fallback: { /* 旧系统或兼容溢出入口 */ }) {
+    UIMenu(children: [UIAction(title: "分享") { _ in /* 分享 */ }])
+}
+```
+
+独立菜单在 iOS 16 起由系统 item 承载，不套用自绘外框。iOS 15、组内点击和兼容布局的「更多」菜单项执行 `fallback`。
+
+### 列表与栏位背景
+
 `BoneTableView` 和 `BoneCollectionView` 延续 UIKit 各自的 dataSource / delegate。宿主通过 `onLoad` 安排任务，使用 `finishLoading` 提交匹配请求的数据，保留原生列表复用。`hidesTopScrollEdgeEffect`、`hidesBottomScrollEdgeEffect` 分别控制 iOS 26 起的边缘效果，缺省均沿用系统值。
 
 注册的主列表在浮动标签栏下会临时隐藏底部渐隐。宿主仍可通过 `hidesBottomScrollEdgeEffect` 修改表格或集合视图的业务偏好。切回经典栏、或用 `registerPrimaryScrollView(_:)` 注册另一张列表时，原列表立即采用最新偏好。

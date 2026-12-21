@@ -11,6 +11,21 @@ NiceBook 的等价基线是 Shell `0.15.1`、Table `0.1.0`、Popover `0.6.1`。�
 | Popover（独立 Demo 依赖） | `b5e94d698a652d34771f796479d0d1b6b8d61b85` | Git 标签 `v0.6.1` |
 
 打开修复后的组合 Demo 可以在实际导航栏里使用 `BoneMenuView.makeNavigationMenu`。旧系统通过 Shell 的 `handler` 打开阅读设置。列表只注册自身为主滚动视图，避免宿主额外写入固定 TabBar 高度。
+
+## 导航按钮迁移
+
+| 旧入口 | 新入口 |
+|---|---|
+| `symbol: "plus"` | `icon: .systemSymbol("plus")`；资源和图片用 `.asset`、`.image`。 |
+| `navButton: .init(normal: ...)` | `style: .init(...)`；普通图标放在动作的 `icon`，标题仍作为无障碍名称及缺图回退。 |
+| `.inherited`、`.fitting` | 新样式默认 `.automatic`。要求正圆用 `.circle`；需要旧的内容拟合规则时暂留 `.fitting`。 |
+| `.preferred(CGSize(...))` | `.custom(width:height:)` 按比例缩小，不再补高。旧 `.preferred` 保留原有补齐行为。 |
+| `effect: .material(.systemGlass)` | `material: .systemGlass`；不画独立背景用 `material: nil`。 |
+| `vertical:`、`iPhoneDuo:` | `sidebarStyle:`，只传差异字段。旧组合接口也接受 `sidebar:`。 |
+| `menuProvider:` 与 `handler:` | 独立菜单使用 `NavigationAction.menu(..., fallback: ...) { ... }`；点击动作继续用普通初始化器。 |
+
+**按钮组**：请把过去放在首个动作上的 `priority`、`visibility` 移至 `NavigationButtonGroup`。即使组里只有一项，组也按自己的策略布局。旧动作初始化器仍可用；对 `ShellNavButton.Size` 做穷举匹配的代码要补齐新增分支。示例见[导航按钮](API-Reference.md#导航按钮)。
+
 ## v0.2.0 栏位 API 迁移
 
 `ShellBarPresentation` 和共享的 `barPresentation` 已删除。导航栏、标签栏现在必须分别配置：

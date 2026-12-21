@@ -4,6 +4,34 @@ import XCTest
 
 @MainActor
 final class NavButtonAppearanceTests: XCTestCase {
+    func testSidebarOverridesOnlyDeclaredFieldsAndCanClearMaterial() throws {
+        var action = NavigationAction(id: "tool", title: "工具", icon: .systemSymbol("plus"),
+            style: .init(size: .circle, iconSize: CGSize(width: 20, height: 20), material: .systemGlass,
+                         tintColor: .orange, content: .custom(revision: 1) { UIView() }),
+            sidebarStyle: .init(icon: .systemSymbol("star"), content: .standard)) {}
+        let appearance = try XCTUnwrap(action.buttonAppearance)
+        let side = appearance.resolvedStyle(isVertical: true)
+        XCTAssertEqual(side.size, .circle)
+        XCTAssertEqual(side.iconSize, CGSize(width: 20, height: 20))
+        XCTAssertEqual(side.material, .systemGlass)
+        XCTAssertEqual(side.tintColor, .orange)
+        let host = ShellNavButtonHost()
+        host.update(action: action, textStyle: .init()) {}
+        XCTAssertNil(host.currentImage)
+        host.setVertical(true)
+        XCTAssertEqual(host.currentImage, UIImage(systemName: "star"))
+        action.sidebarStyle = .init(size: .automatic, material: nil, content: .standard)
+        host.update(action: action, textStyle: .init()) {}
+        XCTAssertEqual(host.currentImage, UIImage(systemName: "plus"))
+        XCTAssertTrue(try XCTUnwrap(surface(in: host)).isHidden)
+        let cleared = try XCTUnwrap(action.buttonAppearance).resolvedStyle(isVertical: true)
+        XCTAssertEqual(cleared.size, .automatic)
+        XCTAssertNil(cleared.tintColor)
+        host.setVertical(false)
+        XCTAssertFalse(try XCTUnwrap(surface(in: host)).isHidden)
+        XCTAssertNil(host.currentImage)
+    }
+
     func testOriginalImageAndFittingSizeAreIndependentOfTouchTarget() throws {
         let image = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 10)).image { context in
             UIColor.red.setFill()

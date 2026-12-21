@@ -410,6 +410,67 @@ private final class HandlerToken {
 final class NavigationMenuProviderTests: XCTestCase {
     private var retainedNavigation: BoneNavigationController?
 
+    func testMenuBecomesStyledButtonAndThenPlainActionWithoutStaleMenu() throws {
+        guard #available(iOS 16.0, *) else { throw XCTSkip("System menu requires iOS 16") }
+        let page = MenuFixture()
+        var calls: [String] = []
+        let menu = NavigationAction.menu(id: "more", title: "更多", icon: .systemSymbol("ellipsis"),
+                                         fallback: { calls.append("fallback") }) { UIMenu(children: []) }
+        page.trailing = [menu]
+        host(page)
+        let item = try XCTUnwrap(items(page).first)
+        XCTAssertNotNil(item.menu)
+        XCTAssertNil(item.customView)
+        page.trailing = [NavigationAction(id: "more", title: "添加", icon: .systemSymbol("plus"),
+            style: .init(size: .circle, material: .systemGlass)) { calls.append("add") }]
+        page.refreshScreenConfiguration()
+        XCTAssertNil(item.menu)
+        let cluster = try XCTUnwrap(item.customView as? ShellNavButtonCluster)
+        try XCTUnwrap(cluster.buttons.first).sendActions(for: .primaryActionTriggered)
+        XCTAssertEqual(calls, ["add"])
+        page.trailing = [menu]
+        page.refreshScreenConfiguration()
+        XCTAssertNotNil(item.menu)
+        XCTAssertNil(item.customView)
+        page.trailing = [NavigationAction(id: "more", title: "完成") { calls.append("done") }]
+        page.refreshScreenConfiguration()
+        XCTAssertNil(item.menu)
+        XCTAssertNotNil(item.primaryAction)
+        XCTAssertTrue(items(page).first === item)
+    }
+
+    func testGroupUsesItsOwnPolicyRegardlessOfWhichMemberHasAStyle() throws {
+        let page = MenuFixture()
+        let plain = NavigationAction(id: "plain", title: "A", priority: 100, visibility: .always, role: .confirmation) {}
+        let styled = NavigationAction(id: "styled", title: "B", style: .init(size: .circle, material: .solid),
+                                      sidebarStyle: .init(material: .systemGlass), priority: -50) {}
+        host(page)
+        for members in [[plain, styled], [styled, plain], [plain]] {
+            let group = NavigationButtonGroup(id: "tools", actions: members, material: .systemGlass,
+                                              priority: 7, visibility: .automatic)
+            let run = try XCTUnwrap(ShellNavButtonRun.collect([.group(group)], moduleSpacing: 0).first)
+            XCTAssertEqual(run.layoutAction.priority, 7)
+            XCTAssertEqual(run.layoutAction.visibility, .automatic)
+            XCTAssertEqual(run.layoutAction.role, .normal)
+            page.trailingGroups = [group]
+            page.refreshScreenConfiguration()
+            let item = try XCTUnwrap(items(page).first)
+            let cluster = try XCTUnwrap(item.customView as? ShellNavButtonCluster)
+            XCTAssertEqual(cluster.buttons.map(\.actionID), members.map(\.id))
+            XCTAssertEqual(cluster.subviews.compactMap { $0 as? ShellGlassView }.filter { !$0.isHidden }.count, 1)
+            for button in cluster.buttons {
+                for vertical in [false, true] {
+                    button.setVertical(vertical)
+                    XCTAssertTrue(button.subviews.compactMap { $0 as? ShellGlassView }.allSatisfy(\.isHidden))
+                }
+            }
+            if #available(iOS 27.0, *), page.usesSystemNavigationActionLayout {
+                XCTAssertNil(page.navigationItem.pinnedTrailingGroup)
+                XCTAssertEqual(item.visibilityPriority.rawValue, 7)
+            }
+        }
+    }
+
     /// 带 menuProvider 的单项动作由系统 item 承载菜单：不挂 customView，图标与标题仍来自动作。
     func testMenuProviderActionIsCarriedBySystemItemWithoutCustomView() throws {
         guard #available(iOS 16.0, *) else { throw XCTSkip("UIBarButtonItem.menu requires iOS 16") }

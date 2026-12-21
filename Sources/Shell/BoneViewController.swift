@@ -731,7 +731,7 @@ open class BoneViewController: UIViewController {
         } ?? 0
         // 返回键先从两侧共享的总宽度中扣除，剩余空间才供标题和动作模块分配。
         let sharedWidth = max(0, usableWidth - backWidth - 24)
-        let leftHeads = leadingRuns.map(\.first), rightHeads = trailingRuns.map(\.first)
+        let leftHeads = leadingRuns.map(\.layoutAction), rightHeads = trailingRuns.map(\.layoutAction)
         let primaryWidth = rightHeads.filter { $0.priority > 0 || $0.role == .confirmation }.map(navigationActionWidth).max()
         let moreWidth: CGFloat = 44
         let moduleCount = leftHeads.count + rightHeads.count
@@ -814,17 +814,17 @@ open class BoneViewController: UIViewController {
     }
 
     private func prepareNavButtons(_ runs: [ShellNavButtonRun]) {
-        // 由系统 item 承载菜单的单项动作不绘制自定义按钮，即使声明了 navButton。
-        let heads = Set(runs.compactMap { $0.first.navButton == nil ? nil : $0.first.id })
-        let menuActionIDs = Set(runs.filter { $0.others.isEmpty && presentsSystemMenu($0.first) }.map { $0.first.id })
+        // 组始终由一个簇承载，与成员顺序、第一项是否自定义无关。
+        let clusters = runs.filter(\.usesCluster)
+        let heads = Set(clusters.map { $0.first.id })
+        let members = Set(clusters.flatMap { $0.actions.map(\.id) })
         for (id, state) in navigationActionStates {
-            let keepsButton = state.action.navButton != nil && !menuActionIDs.contains(id)
-            if !keepsButton, let old = state.button {
+            if !members.contains(id), let old = state.button {
                 old.unmount()
                 old.removeFromSuperview()
                 state.button = nil
             }
-            if !heads.contains(id) || menuActionIDs.contains(id), state.cluster != nil {
+            if !heads.contains(id), state.cluster != nil {
                 state.item.customView = nil
                 state.item.classicSlot = nil
                 state.cluster = nil
@@ -833,9 +833,7 @@ open class BoneViewController: UIViewController {
 
         let textStyle = effectiveNavigationStyle.buttons
         let classic = resolvedNavigationBarPresentation == .classic
-        // 由系统 item 承载菜单的单项动作不进入自定义按钮循环。
-        for run in runs where run.first.navButton != nil
-            && !(run.others.isEmpty && presentsSystemMenu(run.first)) {
+        for run in clusters {
             let head = actionState(for: run.first)
             let cluster = head.cluster ?? ShellNavButtonCluster()
             cluster.navigationBar = navigationController?.navigationBar
@@ -853,10 +851,18 @@ open class BoneViewController: UIViewController {
                 let state = actionState(for: action)
                 let button = state.button ?? ShellNavButtonHost(frame: .zero)
                 state.button = button
-                let displayAction = run.groupID == nil ? action : actionWithoutButtonMaterial(action)
+                var displayAction = action
+                if run.groupID != nil {
+                    displayAction.style?.material = nil
+                    displayAction.sidebarStyle?.material = nil
+                }
                 button.update(action: displayAction, textStyle: textStyle) { [weak state] in
                     guard let state, state.action.isEnabled else { return }
-                    if state.action.navButton != nil { state.invokeNavButton() } else { state.action.handler() }
+                    if state.action.style != nil || state.action.sidebarStyle != nil {
+                        state.invokeNavButton()
+                    } else {
+                        state.action.handler()
+                    }
                 }
                 return button
             }
@@ -864,44 +870,12 @@ open class BoneViewController: UIViewController {
                 buttons: buttons,
                 spacing: run.itemSpacing,
                 tracksNativePlacement: usesSystemNavigationActionLayout && run.sidebarBehavior != .disabled,
-                groupMaterial: clusterMaterial(for: run),
+                groupMaterial: run.groupMaterial,
                 groupTintColor: run.groupTintColor,
                 moduleSpacingAfter: classic ? run.moduleSpacingAfter : 0
             )
             cluster.isUserInteractionEnabled = true
         }
-    }
-
-    private func actionWithoutButtonMaterial(_ action: NavigationAction) -> NavigationAction {
-        guard var navButton = action.navButton else { return action }
-        var normal = navButton.normal
-        normal.effect = .none
-        navButton.normal = normal
-        if var vertical = navButton.vertical {
-            vertical.effect = .none
-            navButton.vertical = vertical
-        }
-        var result = action
-        result.navButton = navButton
-        return result
-    }
-
-    private func clusterMaterial(for run: ShellNavButtonRun) -> ShellMaterial? {
-        guard let material = run.groupMaterial else { return nil }
-        return material
-    }
-    private func usesCustomGlass(_ action: NavigationAction) -> Bool {
-        // 由系统 item 承载菜单时按钮外观交给 UIKit 玻璃栏绘制，不再声明独立玻璃表面。
-        guard let button = action.navButton, !presentsSystemMenu(action) else { return false }
-        return [button.normal, button.vertical].compactMap { $0?.effect.material }.contains {
-            ShellMaterials.currentResolution(for: $0).resolved == .systemGlass
-        }
-    }
-
-    /// 该动作是否由系统 item 直接承载菜单，而不是放进自定义 `customView`。
-    private func presentsSystemMenu(_ action: NavigationAction) -> Bool {
-        if #available(iOS 16.0, *) { return action.menuProvider != nil }
-        return false
     }
 
     private func makeBarButton(for run: ShellNavButtonRun, material: ShellMaterial) -> UIBarButtonItem {
@@ -911,14 +885,15 @@ open class BoneViewController: UIViewController {
         let item = state.item
         // 菜单中的 UIAction 在旧系统上不可变；配置刷新时替换表示，保留 item 身份。
         // 声明了 menuProvider 的单项动作交给系统 item：按钮外观由 UIKit 按栏位绘制，菜单由系统展开。
-        let presentsMenu = run.others.isEmpty && presentsSystemMenu(action)
-        let usesCustomButton = action.navButton != nil && !presentsMenu
-        item.primaryAction = presentsMenu || usesCustomButton || !run.others.isEmpty ? nil : makeMenuAction(action)
+        let presentsMenu = run.presentsMenu
+        let usesCustomButton = run.usesCluster
+        if !presentsMenu, item.menu != nil { item.menu = nil }
+        item.primaryAction = presentsMenu || usesCustomButton ? nil : makeMenuAction(action)
         item.title = usesCustomButton ? nil : action.title
         item.image = usesCustomButton ? nil : action.resolvedImage(traits: traitCollection)
         item.style = action.role == .confirmation && !usesCustomButton ? .done : .plain
         item.width = usesSystemNavigationActionLayout ? 0 : navigationActionWidth(action)
-        item.isEnabled = run.others.isEmpty ? action.isEnabled : run.actions.contains { $0.isEnabled }
+        item.isEnabled = run.actions.contains { $0.isEnabled }
         if presentsMenu, #available(iOS 16.0, *) {
             // 每次刷新都替换表示：菜单闭包在展开时才运行，此处只保证 item 持有最新入口。
             // 取 provider 返回菜单的 children 作为根级元素：若把整个 UIMenu 当作唯一子元素，
@@ -929,22 +904,17 @@ open class BoneViewController: UIViewController {
             }])
             item.menu = menu
             if #available(iOS 27.0, *) { item.menuRepresentation = menu }
-        } else if #available(iOS 27.0, *) {
-            item.menuRepresentation = run.others.isEmpty
-                ? (usesCustomButton ? nil : makeMenuAction(action))
-                : UIMenu(options: .displayInline, children: run.actions.map(makeMenuAction))
-        } else if !run.others.isEmpty, #available(iOS 16.0, *) {
-            item.menuRepresentation = UIMenu(options: .displayInline, children: run.actions.map(makeMenuAction))
-        } else if !usesCustomButton, #available(iOS 16.0, *) {
-            item.menuRepresentation = makeMenuAction(action)
         } else if #available(iOS 16.0, *) {
-            item.menuRepresentation = nil
-            item.menu = nil
+            if run.groupID != nil {
+                item.menuRepresentation = UIMenu(options: .displayInline, children: run.actions.map(makeMenuAction))
+            } else {
+                item.menuRepresentation = usesCustomButton ? nil : makeMenuAction(action)
+            }
         }
         if #available(iOS 27.0, *) {
-            item.visibilityPriority = action.visibility == .always
+            item.visibilityPriority = run.layoutAction.visibility == .always
                 ? UIBarButtonItemVisibilityPriority(rawValue: Int.max)
-                : UIBarButtonItemVisibilityPriority(rawValue: action.priority)
+                : UIBarButtonItemVisibilityPriority(rawValue: run.layoutAction.priority)
         }
         if #available(iOS 27.1, *) {
             switch run.sidebarBehavior {
@@ -964,8 +934,9 @@ open class BoneViewController: UIViewController {
             }
         } else {
             configureSharedBackground(for: item, material: material)
-            if #available(iOS 26.0, *), usesCustomGlass(action) {
-                // An independent glass button owns its surface; do not stack UIKit's shared surface.
+            if #available(iOS 26.0, *), usesCustomButton,
+               action.style?.material != nil || action.sidebarStyle?.material != nil {
+                // 自绘材质只保留一层，避免系统共享背景覆盖按钮的外形。
                 item.hidesSharedBackground = true
             }
         }
@@ -1007,9 +978,9 @@ open class BoneViewController: UIViewController {
             navigationActionStates[id]?.group = nil
         }
 
-        let confirmationID = trailing.first { $0.first.role == .confirmation }?.first.id
+        let confirmationID = trailing.first { $0.layoutAction.role == .confirmation }?.first.id
         let pinnedRuns = trailing.filter {
-            $0.first.id == confirmationID || $0.first.visibility == .always
+            $0.first.id == confirmationID || $0.layoutAction.visibility == .always
         }
         for id in pinnedRuns.flatMap({ $0.actions.map(\.id) }) {
             navigationActionStates[id]?.group = nil
@@ -1023,7 +994,7 @@ open class BoneViewController: UIViewController {
             // UIKit may detach or empty a group while a navigation pop is completing.
             // Reattach the current item before submitting the group again.
             group.barButtonItems = [item]
-            group.alwaysAvailable = run.first.visibility == .automatic
+            group.alwaysAvailable = run.layoutAction.visibility == .automatic
             state.group = group
             return group
         }

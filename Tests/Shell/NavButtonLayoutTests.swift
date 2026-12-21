@@ -4,6 +4,51 @@ import UIKit
 
 @MainActor
 final class NavButtonLayoutTests: XCTestCase {
+    func testAutomaticIconSizeDoesNotDependOnMaterial() throws {
+        let button = ShellNavButtonHost()
+        let cluster = ShellNavButtonCluster()
+        let surface = try XCTUnwrap(button.subviews.compactMap { $0 as? ShellGlassView }.first)
+        var action = NavigationAction(id: "search", title: "搜索", icon: .systemSymbol("magnifyingglass"),
+                                      style: .init(contentInsets: .zero)) {}
+        XCTAssertEqual(action.style?.size, .automatic)
+        XCTAssertNil(action.style?.iconSize)
+        for material: ShellMaterial? in [nil, .solid, .systemGlass] {
+            action.style?.material = material
+            button.update(action: action, textStyle: .init()) {}
+            cluster.update(buttons: [button], spacing: 0, tracksNativePlacement: false)
+            cluster.frame.size = cluster.intrinsicContentSize
+            cluster.layoutIfNeeded()
+            XCTAssertEqual(button.bounds.size, CGSize(width: 44, height: 44))
+            XCTAssertEqual(surface.isHidden, material == nil)
+        }
+    }
+
+    func testClassicOverflowUsesGroupVisibilityAndPriorityNotMemberRoles() {
+        let page = NavButtonPage()
+        let nav = BoneNavigationController(rootViewController: page)
+        nav.navigationBarPresentation = .classic
+        nav.loadViewIfNeeded()
+        page.loadViewIfNeeded()
+        page.view.bounds.size = CGSize(width: 240, height: 650)
+        let a = NavigationAction(id: "a", title: "A", style: .init(size: .circle),
+                                 priority: 100, visibility: .always, role: .confirmation) {}
+        let b = NavigationAction(id: "b", title: "B", style: .init(size: .circle)) {}
+        let tail = NavigationAction(id: "tail", title: "C", style: .init(size: .circle), priority: 5) {}
+        for members in [[a, b], [b, a]] {
+            var group = NavigationButtonGroup(id: "tools", actions: members, priority: 1)
+            page.modules = [.group(group), .button(tail)]
+            page.refreshScreenConfiguration()
+            XCTAssertEqual(page.visibleActionIDs, ["tail"])
+            XCTAssertEqual(page.overflowActionIDs, members.map(\.id))
+            group.visibility = .always
+            page.modules = [.group(group), .button(tail)]
+            page.refreshScreenConfiguration()
+            XCTAssertEqual(page.visibleActionIDs, members.map(\.id))
+            XCTAssertEqual(page.overflowActionIDs, ["tail"])
+        }
+        withExtendedLifetime(nav) {}
+    }
+
     func testExplicitModulesKeepGroupAtomicAndUseGroupMaterial() throws {
         var filter = action("filter")
         filter.priority = 100
@@ -265,6 +310,74 @@ final class NavButtonLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(glyph.frame.width, 20.5)
         XCTAssertLessThanOrEqual(glyph.frame.height, 20.5)
         XCTAssertGreaterThan(glyph.frame.width, 5)
+    }
+
+    func testCircleIgnoresContentAndInsetsAndKeepsTheOriginalImageSize() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 18, height: 12)).image { _ in }
+        let button = ShellNavButtonHost()
+        let cluster = ShellNavButtonCluster()
+        let surface = try XCTUnwrap(button.subviews.compactMap { $0 as? ShellGlassView }.first)
+        let styles: [NavigationButtonStyle] = [
+            .init(size: .circle, material: .systemGlass),
+            .init(size: .circle, iconSize: CGSize(width: 90, height: 80), contentInsets: .zero, material: .solid),
+            .init(size: .circle, contentInsets: .init(top: 1, leading: 8, bottom: 5, trailing: 12),
+                  material: .frostedGlass, content: .custom(revision: 0) {
+                      UIView(frame: CGRect(x: 0, y: 0, width: 120, height: 36))
+                  })
+        ]
+        for (index, style) in styles.enumerated() {
+            let action = NavigationAction(id: "back", title: "返回", icon: .image(image), style: style) {}
+            button.update(action: action, textStyle: .init()) {}
+            cluster.update(buttons: [button], spacing: 0, tracksNativePlacement: false)
+            XCTAssertEqual(cluster.intrinsicContentSize, CGSize(width: 44, height: 44))
+            for width: CGFloat in [44, 32] {
+                cluster.frame.size = CGSize(width: width, height: 44)
+                cluster.layoutIfNeeded()
+                button.layoutIfNeeded()
+                XCTAssertEqual(surface.bounds.size, CGSize(width: width, height: width))
+                XCTAssertEqual(surface.layer.cornerRadius, width / 2)
+                XCTAssertEqual(cluster.touchRect(for: button)?.height, 44)
+                if index == 0 && width == 44 { XCTAssertEqual(button.imageView?.frame.size, image.size) }
+            }
+        }
+    }
+
+    func testCustomFrameOnlyShrinksProportionallyAndNeverPadsToBarThickness() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        defer { window.isHidden = true }
+        let bar = UINavigationBar(frame: CGRect(x: 0, y: 0, width: 390, height: 58))
+        window.addSubview(bar)
+        window.makeKeyAndVisible()
+        let button = ShellNavButtonHost()
+        let cluster = ShellNavButtonCluster()
+        cluster.navigationBar = bar
+        let action = NavigationAction(id: "save", title: "保存",
+            style: .init(size: .custom(width: 72, height: 36), material: .systemGlass),
+            sidebarStyle: .init(size: .custom(width: 32, height: 64))) {}
+        button.update(action: action, textStyle: .init()) {}
+        cluster.update(buttons: [button], spacing: 0, tracksNativePlacement: false)
+        let surface = try XCTUnwrap(button.subviews.compactMap { $0 as? ShellGlassView }.first)
+        for (width, height, expectedWidth): (CGFloat, CGFloat, CGFloat) in [(72, 44, 72), (50, 44, 50), (72, 24, 48)] {
+            cluster.frame.size = CGSize(width: width, height: height)
+            cluster.layoutIfNeeded()
+            button.layoutIfNeeded()
+            XCTAssertEqual(surface.bounds.size, CGSize(width: expectedWidth, height: expectedWidth / 2))
+            XCTAssertEqual(button.frame.midX, cluster.bounds.midX, accuracy: 0.1)
+            XCTAssertEqual(button.frame.midY, cluster.bounds.midY, accuracy: 0.1)
+            XCTAssertEqual(cluster.touchRect(for: button)?.height, height)
+        }
+        cluster.setVerticalForLayoutTesting(true)
+        cluster.frame.size = cluster.intrinsicContentSize
+        cluster.layoutIfNeeded()
+        button.layoutIfNeeded()
+        XCTAssertEqual(surface.bounds.size, CGSize(width: 32, height: 64))
+        XCTAssertEqual(cluster.touchRect(for: button)?.width, 44)
+        cluster.frame.size.height = 48
+        cluster.layoutIfNeeded()
+        button.layoutIfNeeded()
+        XCTAssertEqual(cluster.bounds.height, 48)
+        XCTAssertEqual(surface.bounds.size, CGSize(width: 24, height: 48))
+        XCTAssertEqual(cluster.touchRect(for: button)?.size, CGSize(width: 44, height: 48))
     }
 
     func testDefaultIconSurfaceFollowsBarAndStaysCircularWhenCompressed() throws {
