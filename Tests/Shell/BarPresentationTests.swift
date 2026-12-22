@@ -340,6 +340,45 @@ final class BarPresentationTests: XCTestCase {
         XCTAssertLessThanOrEqual(exposedOpacity, 0.001, "UIKit revived its own bar during a classic-to-classic pop")
     }
 
+    func testInteractivePopRestoresClassicBarAndContentBeforeFinishing() throws {
+        let root = PresentationFixture()
+        root.navigationPresentation = .classic
+        let navigation = BoneNavigationController(rootViewController: root)
+        let oldKey = keyWindow()
+        let window = show(navigation)
+        defer { window.isHidden = true; window.rootViewController = nil; oldKey?.makeKeyAndVisible() }
+        let header = try XCTUnwrap(navigation.classicNavigationBarView)
+        let bottom = header.convert(header.bounds, to: window).maxY
+        XCTAssertGreaterThan(bottom, window.safeAreaInsets.top)
+
+        let detail = PresentationFixture()
+        detail.navigationPresentation = .system
+        navigation.pushViewController(detail, animated: false)
+        window.layoutIfNeeded()
+        XCTAssertNil(header.superview)
+
+        let pop = InteractivePop()
+        navigation.delegate = pop
+        navigation.popViewController(animated: true)
+        let started = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            navigation.transitionCoordinator?.isInteractive == true && root.view.window === window
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [started], timeout: 3), .completed)
+        pop.update(0.5)
+        window.layoutIfNeeded()
+        XCTAssertTrue(header.window === window && !header.isHidden)
+        XCTAssertEqual(header.convert(header.bounds, to: window).maxY, bottom, accuracy: 0.5)
+        XCTAssertEqual(root.contentView.convert(root.contentView.bounds, to: window).minY, bottom, accuracy: 0.5)
+
+        pop.cancel()
+        let cancelled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            navigation.transitionCoordinator == nil && navigation.topViewController === detail
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [cancelled], timeout: 3), .completed)
+        XCTAssertNil(header.superview)
+        XCTAssertEqual(navigation.navigationBar.alpha, 1)
+    }
+
     func testClassicManyTabsProvideMoreDestinationEntry() throws {
         let tabs = BoneTabBarController(tabs: (0..<8).map { ShellTab(id: "item\($0)", title: "Item \($0)", symbol: "circle", root: PresentationFixture()) })
         tabs.loadViewIfNeeded()
@@ -419,6 +458,33 @@ final class BarPresentationTests: XCTestCase {
         window.makeKeyAndVisible()
         root.view.layoutIfNeeded()
         return window
+    }
+}
+
+@MainActor
+private final class InteractivePop: UIPercentDrivenInteractiveTransition, UINavigationControllerDelegate, UIViewControllerAnimatedTransitioning {
+    func navigationController(_ navigationController: UINavigationController,
+                              animationControllerFor operation: UINavigationController.Operation,
+                              from fromVC: UIViewController, to toVC: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+        operation == .pop ? self : nil
+    }
+
+    func navigationController(_ navigationController: UINavigationController,
+                              interactionControllerFor animationController: UIViewControllerAnimatedTransitioning) -> UIViewControllerInteractiveTransitioning? {
+        self
+    }
+
+    func transitionDuration(using transitionContext: UIViewControllerContextTransitioning?) -> TimeInterval { 0.3 }
+
+    func animateTransition(using context: UIViewControllerContextTransitioning) {
+        let from = context.view(forKey: .from)!
+        let to = context.view(forKey: .to)!
+        context.containerView.insertSubview(to, belowSubview: from)
+        UIView.animate(withDuration: transitionDuration(using: context)) {
+            from.frame.origin.x = context.containerView.bounds.width
+        } completion: { _ in
+            context.completeTransition(!context.transitionWasCancelled)
+        }
     }
 }
 

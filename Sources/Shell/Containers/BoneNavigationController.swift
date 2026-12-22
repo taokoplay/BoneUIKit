@@ -148,7 +148,6 @@ open class BoneNavigationController: UINavigationController {
             return
         }
         guard let parent = navigationBar.superview else { return }
-        if bar.isHidden && transitionCoordinator?.isInteractive == true { return }
 
         var frame = navigationBar.convert(navigationBar.bounds, to: parent)
         let containerFrame = navigationBar.convert(navigationBar.bounds, to: view)
@@ -169,7 +168,7 @@ open class BoneNavigationController: UINavigationController {
         if bar.topInset != top { bar.topInset = top }
         if bar.superview !== parent { parent.insertSubview(bar, aboveSubview: navigationBar) }
         if bar.frame != frame { bar.frame = frame }
-        // 原生视图的临时隐藏并不代表页面请求隐藏经典栏。
+        // 侧滑返回时，旧页可能隐藏了经典栏；目标页的栏位和安全区要在拖动时一起恢复。
         bar.isHidden = false
         if let page = topViewController, page.isViewLoaded {
             let id = ObjectIdentifier(page)
