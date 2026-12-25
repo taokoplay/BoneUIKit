@@ -818,6 +818,229 @@ import XCTest
         XCTAssertEqual(slider.value, 1)
     }
 
+    func testInlineFillGripColorOverridesOnlyGripAndKeepsTextContrast() throws {
+        let slider = BoneSlider(frame: frame, defaultValue: 0.5)
+        slider.slideTitle = "模糊"
+        slider.showsValue = true
+        slider.appearance.slideStyle = .inlineFill
+        slider.appearance.progressColor = .white
+        slider.layoutIfNeeded()
+
+        let fill = try XCTUnwrap(slider.content.inlineFill)
+        let idleText = try XCTUnwrap(fill.idle.titleLabel.textColor)
+        let filledText = try XCTUnwrap(fill.filled.titleLabel.textColor)
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        let dark = UITraitCollection(userInterfaceStyle: .dark)
+        XCTAssertEqual(fill.idle.upperGrip.backgroundColor, idleText)
+        XCTAssertEqual(fill.idle.lowerGrip.backgroundColor, idleText)
+        XCTAssertEqual(fill.filled.upperGrip.backgroundColor, filledText)
+        XCTAssertEqual(fill.filled.lowerGrip.backgroundColor, filledText)
+
+        let accent = UIColor.systemOrange
+        slider.appearance.inlineFillGripColor = accent
+        slider.layoutIfNeeded()
+        for overlay in [fill.idle, fill.filled] {
+            XCTAssertEqual(overlay.upperGrip.backgroundColor, accent)
+            XCTAssertEqual(overlay.lowerGrip.backgroundColor, accent)
+        }
+        XCTAssertEqual(fill.idle.titleLabel.textColor, idleText)
+        for traits in [light, dark] {
+            XCTAssertEqual(fill.filled.titleLabel.textColor.resolvedColor(with: traits),
+                           filledText.resolvedColor(with: traits))
+        }
+
+        // 改变填充颜色后，显式指定的握把颜色保持不变。
+        slider.appearance.progressColor = .black
+        slider.layoutIfNeeded()
+        XCTAssertEqual(fill.idle.upperGrip.backgroundColor, accent)
+        XCTAssertEqual(fill.filled.upperGrip.backgroundColor, accent)
+        XCTAssertNotEqual(fill.filled.titleLabel.textColor.resolvedColor(with: light),
+                          filledText.resolvedColor(with: light))
+
+        slider.appearance.inlineFillGripColor = nil
+        slider.layoutIfNeeded()
+        XCTAssertEqual(fill.idle.upperGrip.backgroundColor, fill.idle.titleLabel.textColor)
+        XCTAssertEqual(fill.idle.lowerGrip.backgroundColor, fill.idle.titleLabel.textColor)
+        XCTAssertEqual(fill.filled.upperGrip.backgroundColor, fill.filled.titleLabel.textColor)
+        XCTAssertEqual(fill.filled.lowerGrip.backgroundColor, fill.filled.titleLabel.textColor)
+    }
+
+    func testInlineFillProgressInsetShrinksFillAndKeepsLabelsAligned() throws {
+        for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
+            let slider = BoneSlider(frame: frame, defaultValue: 0.5)
+            slider.semanticContentAttribute = direction
+            slider.slideTitle = "模糊"
+            slider.showsValue = true
+            slider.appearance.slideStyle = .inlineFill
+            slider.appearance.trackHeight = 30
+            slider.layoutIfNeeded()
+
+            let fill = try XCTUnwrap(slider.content.inlineFill)
+            let track = slider.content.track
+            let progress = slider.content.progress
+            let before = progress.frame
+            let radius = progress.layer.cornerRadius
+            XCTAssertEqual(radius, 10, accuracy: 1e-9)
+
+            slider.appearance.inlineFillProgressInset = 2
+            slider.layoutIfNeeded()
+            assertRect(progress.frame, equals: before.insetBy(dx: 2, dy: 2))
+            XCTAssertEqual(progress.frame.height, 26)
+            XCTAssertEqual(progress.frame.minY, 2)
+            XCTAssertEqual(progress.layer.cornerRadius, radius - 2, accuracy: 1e-9)
+            assertRect(fill.filled.convert(fill.filled.titleLabel.frame, to: track), equals: fill.idle.titleLabel.frame)
+            assertRect(fill.filled.convert(fill.filled.valueLabel.frame, to: track), equals: fill.idle.valueLabel.frame)
+            XCTAssertEqual(fill.idle.frame, track.bounds)
+
+            slider.setValue(0)
+            slider.layoutIfNeeded()
+            XCTAssertEqual(progress.frame.width, 0)
+            XCTAssertEqual(progress.frame.height, 26)
+            slider.setValue(1)
+            slider.layoutIfNeeded()
+            assertRect(progress.frame, equals: track.bounds.insetBy(dx: 2, dy: 2))
+            XCTAssertEqual(progress.layer.cornerRadius, 8, accuracy: 1e-9)
+        }
+    }
+
+    func testInlineFillProgressInsetClampsInvalidValuesAndSmallFills() throws {
+        let slider = BoneSlider(frame: frame, defaultValue: 0.5)
+        slider.appearance.slideStyle = .inlineFill
+        slider.appearance.trackHeight = 30
+        slider.layoutIfNeeded()
+        let progress = slider.content.progress
+
+        for invalid: CGFloat in [.nan, .infinity, -.infinity, -2] {
+            slider.appearance.inlineFillProgressInset = invalid
+            slider.layoutIfNeeded()
+            XCTAssertEqual(progress.frame.minX, 0)
+            XCTAssertEqual(progress.frame.minY, 0)
+            XCTAssertEqual(progress.frame.height, 30)
+        }
+
+        slider.appearance.inlineFillProgressInset = 100
+        slider.layoutIfNeeded()
+        XCTAssertEqual(progress.frame.height, 0)
+        XCTAssertEqual(progress.layer.cornerRadius, 0)
+
+        // 很窄的填充内缩后仍保持胶囊形，圆角不会为负。
+        slider.appearance.inlineFillProgressInset = 2
+        slider.setValue(0.02)
+        slider.layoutIfNeeded()
+        XCTAssertGreaterThan(progress.frame.width, 0)
+        XCTAssertEqual(progress.layer.cornerRadius, progress.frame.width / 2, accuracy: 1e-9)
+    }
+
+    func testInlineFillProgressInsetFollowsTapSeekAnimation() async throws {
+        guard UIView.areAnimationsEnabled, !UIAccessibility.isReduceMotionEnabled else {
+            throw XCTSkip("该用例需要系统允许动画")
+        }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: frame)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let slider = BoneSlider(frame: frame, defaultValue: 0.2)
+        slider.appearance.slideStyle = .inlineFill
+        slider.appearance.trackHeight = 30
+        slider.appearance.inlineFillProgressInset = 2
+        host.view.addSubview(slider)
+        slider.layoutIfNeeded()
+
+        let progress = slider.content.progress
+        let startWidth = progress.frame.width
+        XCTAssertEqual(progress.frame.height, 26)
+        XCTAssertEqual(progress.layer.cornerRadius, 8, accuracy: 1e-9)
+
+        tap(slider, at: point(on: slider, at: 0.82))
+        slider.layoutIfNeeded()
+        var sawMovingFrame = false
+        for _ in 0..<50 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+            guard progress.frame.width > startWidth else { continue }
+            sawMovingFrame = true
+            XCTAssertEqual(progress.frame.height, 26)
+            XCTAssertEqual(progress.frame.minY, 2)
+            XCTAssertEqual(progress.layer.cornerRadius, 8, accuracy: 1e-9)
+            break
+        }
+        XCTAssertTrue(sawMovingFrame, "点按定位动画应在内缩下逐帧重排填充")
+
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(slider.value, 0.82, accuracy: 1e-9)
+        XCTAssertEqual(progress.frame.height, 26)
+        let fill = try XCTUnwrap(slider.content.inlineFill)
+        let track = slider.content.track
+        assertRect(fill.filled.convert(fill.filled.valueLabel.frame, to: track), equals: fill.idle.valueLabel.frame)
+        slider.setValue(1)
+        slider.layoutIfNeeded()
+        assertRect(progress.frame, equals: track.bounds.insetBy(dx: 2, dy: 2))
+    }
+
+    func testInlineFillBufferMatchesProgressInsetAndCorners() throws {
+        for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
+            let slider = BoneSlider(frame: frame, defaultValue: 1)
+            slider.semanticContentAttribute = direction
+            slider.appearance.slideStyle = .inlineFill
+            slider.appearance.trackHeight = 30
+            slider.appearance.inlineFillProgressInset = 2
+            slider.bufferProgress = 1
+            slider.layoutIfNeeded()
+            let buffer = slider.content.buffer
+            let progress = slider.content.progress
+            // 满进度时缓冲条与已完成填充完全同形。
+            assertRect(buffer.frame, equals: progress.frame)
+            XCTAssertEqual(buffer.layer.cornerRadius, 8, accuracy: 1e-9)
+            XCTAssertEqual(progress.layer.cornerRadius, 8, accuracy: 1e-9)
+
+            slider.bufferProgress = 0.5
+            slider.setValue(0.5)
+            slider.layoutIfNeeded()
+            XCTAssertEqual(buffer.frame.width, 240 * 0.5 - 4, accuracy: 1e-9)
+            XCTAssertEqual(buffer.frame.height, 26)
+            XCTAssertEqual(buffer.frame.minY, 2)
+            XCTAssertEqual(buffer.frame.minX, direction == .forceRightToLeft ? 122 : 2, accuracy: 1e-9)
+            XCTAssertEqual(buffer.layer.cornerRadius, 8, accuracy: 1e-9)
+
+            slider.bufferProgress = 0.02
+            slider.layoutIfNeeded()
+            XCTAssertGreaterThan(buffer.frame.width, 0)
+            XCTAssertEqual(buffer.layer.cornerRadius, buffer.frame.width / 2, accuracy: 1e-9)
+        }
+    }
+
+    func testStandardBufferFollowsProgressArc() {
+        let slider = BoneSlider(frame: CGRect(x: 0, y: 0, width: 330, height: 52))
+        slider.appearance.padding = 4
+        for direction in [UISemanticContentAttribute.forceLeftToRight, .forceRightToLeft] {
+            slider.semanticContentAttribute = direction
+            slider.setValue(0.58)
+            slider.bufferProgress = 0.75
+            slider.layoutIfNeeded()
+            let track = slider.content.track
+            let thumb = slider.content.thumb
+            let buffer = slider.content.buffer
+            let progress = slider.content.progress
+            let topInset = thumb.frame.minY - track.frame.minY
+            XCTAssertEqual(buffer.frame.height, track.bounds.height)
+            XCTAssertEqual(buffer.layer.cornerRadius, progress.layer.cornerRadius, accuracy: 1e-9)
+            XCTAssertEqual(buffer.layer.cornerRadius, thumb.layer.cornerRadius + topInset, accuracy: 1e-9)
+
+            slider.bufferProgress = 0.01
+            slider.layoutIfNeeded()
+            XCTAssertEqual(buffer.layer.cornerRadius, buffer.frame.width / 2, accuracy: 1e-9)
+        }
+    }
+
+    private func assertRect(_ actual: CGRect, equals expected: CGRect, accuracy: CGFloat = 1e-9,
+                            file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(actual.minX, expected.minX, accuracy: accuracy, file: file, line: line)
+        XCTAssertEqual(actual.minY, expected.minY, accuracy: accuracy, file: file, line: line)
+        XCTAssertEqual(actual.width, expected.width, accuracy: accuracy, file: file, line: line)
+        XCTAssertEqual(actual.height, expected.height, accuracy: accuracy, file: file, line: line)
+    }
 
     private func point(on slider: BoneSlider, at ratio: CGFloat, offset: CGFloat = 0) -> CGPoint {
         let local = CGPoint(x: slider.content.axis.x(at: ratio) + offset, y: slider.content.bounds.midY)

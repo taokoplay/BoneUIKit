@@ -22,9 +22,12 @@ import UIKit
 
         required init?(coder: NSCoder) { nil }
 
-        func applyColor(_ color: UIColor) {
+        func applyTextColor(_ color: UIColor) {
             titleLabel.textColor = color
             valueLabel.textColor = color
+        }
+
+        func applyGripColor(_ color: UIColor) {
             upperGrip.backgroundColor = color
             lowerGrip.backgroundColor = color
         }
@@ -51,6 +54,7 @@ import UIKit
     let filled = Overlay()
     var isVisible: Bool { !idle.isHidden }
     private var defaultFontLayout: (height: CGFloat, category: UIContentSizeCategory)?
+    private var gripColor: UIColor?
 
     init(track: UIView, progress: UIView) {
         track.insertSubview(idle, belowSubview: progress)
@@ -62,8 +66,10 @@ import UIKit
         filled.isHidden = !visible
     }
 
-    func applyText(_ color: UIColor, font: UIFont?) {
-        idle.applyColor(color)
+    func applyText(_ color: UIColor, font: UIFont?, gripColor: UIColor?) {
+        self.gripColor = gripColor
+        idle.applyTextColor(color)
+        idle.applyGripColor(gripColor ?? color)
         if let font {
             setFont(font)
             defaultFontLayout = nil
@@ -89,13 +95,15 @@ import UIKit
     }
 
     func applyFill(_ fill: UIColor, over track: UIColor) {
-        filled.applyColor(UIColor { traits in
+        let foreground = UIColor { traits in
             Self.foreground(against: fill, over: track, traits: traits)
-        })
+        }
+        filled.applyTextColor(foreground)
+        filled.applyGripColor(gripColor ?? foreground)
     }
 
     func render(progress: UIView, in bounds: CGRect, axis: SliderAxis, fraction: CGFloat, cornerRadius: CGFloat,
-                title: String?, value: String?, usesDefaultFont: Bool, reduceMotion: Bool) {
+                inset: CGFloat, title: String?, value: String?, usesDefaultFont: Bool, reduceMotion: Bool) {
         let width = bounds.width
         let height = bounds.height
         if usesDefaultFont { updateDefaultFont(trackHeight: height) }
@@ -103,11 +111,13 @@ import UIKit
         let capWidth = min(2 * axis.left, width * fraction)
         let fillWidth = (axis.right - axis.left) * fraction + capWidth
         let fillX = axis.isRTL ? width - fillWidth : 0
-        progress.frame = CGRect(x: fillX, y: 0, width: fillWidth, height: height)
-        progress.layer.cornerRadius = min(cornerRadius, fillWidth / 2)
+        // 内缩的填充与轨道共用同一圆心，圆角同步减小，四周露出轨道轮廓。
+        progress.frame = CGRect(x: fillX + inset, y: inset, width: max(0, fillWidth - 2 * inset),
+                                height: max(0, height - 2 * inset))
+        progress.layer.cornerRadius = max(0, min(cornerRadius, fillWidth / 2) - inset)
         idle.frame = bounds
         // RTL 中填充从右侧扩展，反向补偿可让文字在屏幕上保持原位。
-        filled.frame = bounds.offsetBy(dx: -fillX, dy: 0)
+        filled.frame = CGRect(x: -(fillX + inset), y: -inset, width: width, height: height)
         idle.setText(title: title, value: value)
         filled.setText(title: title, value: value)
 

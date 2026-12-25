@@ -20,6 +20,10 @@ extension BoneSlider {
     public struct Appearance {
         /// 仅作用于 `.slide` 模式，默认使用圆形或胶囊滑块。
         public var slideStyle: SlideStyle = .standard
+        /// 动感样式（`.inlineFill`）握把的颜色。为 `nil` 时与文字一样在轨道和填充上自动反色。
+        public var inlineFillGripColor: UIColor?
+        /// 动感样式（`.inlineFill`）已完成填充相对轨道四周的内缩距离，默认 0。填充圆角随内缩同步减小。
+        public var inlineFillProgressInset: CGFloat = 0
         /// 空闲轨道的背景色。
         public var trackColor: UIColor = .tertiarySystemFill
         /// 已完成轨道及加减图标的颜色。为 `nil` 时跟随控件的 `tintColor`。

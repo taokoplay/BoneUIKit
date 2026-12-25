@@ -139,7 +139,10 @@ final class SliderContentView: UIView {
                 track.layer.cornerCurve = useInlineFill ? .continuous : .circular
                 progress.layer.cornerCurve = track.layer.cornerCurve
             }
-            if useInlineFill { inlineFill?.applyText(style.textColor, font: style.valueFont) }
+            if useInlineFill {
+                inlineFill?.applyText(style.textColor, font: style.valueFont,
+                                      gripColor: style.inlineFillGripColor)
+            }
         }
         applyTint(style.progressColor ?? tint)
     }
@@ -237,6 +240,7 @@ final class SliderContentView: UIView {
         }
 
         let innerHeight = max(0, height - 2 * padding)
+        let bufferWidth = slider.bufferProgress * width
 
         func barFrame(width barWidth: CGFloat) -> CGRect {
             CGRect(x: rtl ? width - barWidth : 0, y: 0, width: barWidth, height: trackHeight)
@@ -247,10 +251,16 @@ final class SliderContentView: UIView {
             axis = SliderAxis(left: edge, right: width - edge, isRTL: rtl)
             let hitWidth = length(style.thumbWidth, fallback: 24, limit: width)
             thumb.frame = CGRect(x: axis.x(at: fraction) - hitWidth / 2, y: 0, width: hitWidth, height: height)
+            let inset = length(style.inlineFillProgressInset, fallback: 0, limit: min(width, trackHeight) / 2)
             activeInlineFill.render(progress: progress, in: track.bounds, axis: axis, fraction: fraction,
-                                    cornerRadius: trackRadius, title: slider.slideTitle,
+                                    cornerRadius: trackRadius, inset: inset, title: slider.slideTitle,
                                     value: slider.showsValue ? label.text : nil, usesDefaultFont: style.valueFont == nil,
                                     reduceMotion: UIAccessibility.isReduceMotionEnabled)
+            // 缓冲层沿用已完成填充的内缩与圆角，露出轨道轮廓。
+            let bufferX = (rtl ? width - bufferWidth : 0) + inset
+            buffer.frame = CGRect(x: bufferX, y: inset, width: max(0, bufferWidth - 2 * inset),
+                                  height: max(0, trackHeight - 2 * inset))
+            buffer.layer.cornerRadius = max(0, min(trackRadius, bufferWidth / 2) - inset)
         } else {
             let labelWidth = label.isHidden ? 0 : min(ceil(label.intrinsicContentSize.width) + 12, innerWidth / 2)
             let thumbWidth = length(style.thumbWidth, fallback: max(innerHeight, labelWidth), limit: innerWidth)
@@ -270,9 +280,11 @@ final class SliderContentView: UIView {
             }
             progress.frame = barFrame(width: fillWidth)
             progress.layer.cornerRadius = min(trackRadius, thumb.layer.cornerRadius + verticalInset, fillWidth / 2)
+            buffer.frame = barFrame(width: bufferWidth)
+            buffer.layer.cornerRadius = min(trackRadius, thumb.layer.cornerRadius + verticalInset,
+                                           bufferWidth / 2)
         }
 
-        buffer.frame = barFrame(width: slider.bufferProgress * width)
         markers.frame = bounds
         // 填充样式的标记靠下，为轨道中央的文字和握把留出空间。
         let diameter = activeInlineFill == nil ? min(6, trackHeight + 2, height, width) : min(3, trackHeight / 5, width)

@@ -59,9 +59,11 @@ final class SliderDemoInfoController: ComponentDemoInfoController, BoneSliderDel
     private lazy var stylePicker = self.selector(["经典", "内嵌式", "动感"], id: "demo.slider.slideStyle",
                                                  selected: PreviewStyle.embedded.rawValue) { [weak self] index in
         guard let self, let style = PreviewStyle(rawValue: index) else { return }
+        let wasMotion = self.slideSettings.style == .motion
         self.slideSettings.style = style
         self.applyAppearance()
         self.updatePreview()
+        if wasMotion != (style == .motion) { self.rebuildParameters() }
     }
     private lazy var styleOptions: UIStackView = {
         self.stylePicker.accessibilityLabel = "滑动样式"
@@ -136,6 +138,9 @@ final class SliderDemoInfoController: ComponentDemoInfoController, BoneSliderDel
             stack.addArrangedSubview(DemoParameters.section("圆角与材质", self.stepperSurfaceControls()))
         }
         stack.addArrangedSubview(DemoParameters.section("尺寸与字体", self.sizeControls()))
+        if self.currentMode == .slide, self.slideSettings.style == .motion {
+            stack.addArrangedSubview(DemoParameters.section("动感样式", self.inlineFillControls()))
+        }
     }
 
     private func valueControls() -> [UIView] {
@@ -294,6 +299,27 @@ final class SliderDemoInfoController: ComponentDemoInfoController, BoneSliderDel
         ]
     }
 
+    private func inlineFillControls() -> [UIView] {
+        let appearance = self.settings.appearance
+        let insets: [(String, CGFloat)] = [("0 点", 0), ("1 点", 1), ("2 点", 2), ("4 点", 4), ("6 点", 6)]
+        let grips: [(String, UIColor?)] = [
+            ("跟随反色", nil), ("橙色", .systemOrange), ("蓝色", .systemBlue), ("粉色", .systemPink)
+        ]
+        return [
+            DemoParameters.choice("Appearance.inlineFillProgressInset", insets,
+                                  selected: insets.firstIndex { $0.1 == appearance.inlineFillProgressInset } ?? 0,
+                                  title: "填充内缩") { [weak self] in
+                self?.settings.appearance.inlineFillProgressInset = $0
+                self?.applyAppearance()
+            },
+            DemoParameters.choice("Appearance.inlineFillGripColor", grips,
+                                  selected: grips.firstIndex { $0.1 == appearance.inlineFillGripColor } ?? 0,
+                                  title: "握把颜色") { [weak self] in
+                self?.settings.appearance.inlineFillGripColor = $0
+                self?.applyAppearance()
+            }
+        ]
+    }
 
     private func sizeControls() -> [UIView] {
         let sizes: [(String, CGFloat?)] = [("自动", nil), ("12 点", 12), ("24 点", 24), ("36 点", 36), ("48 点", 48)]

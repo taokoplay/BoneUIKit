@@ -310,6 +310,31 @@ final class ComponentCatalogUITests: XCTestCase {
     }
 
     @MainActor
+    func testSliderInlineFillAppearanceControls() throws {
+        let app = self.open("slider")
+        let styles = app.segmentedControls["demo.slider.slideStyle"]
+        self.tap(styles.buttons["动感"])
+
+        let section = app.buttons["parameter.section.动感样式"]
+        XCTAssertTrue(section.waitForExistence(timeout: 5))
+        self.tap(section)
+        let inset = app.buttons["parameter.Appearance.inlineFillProgressInset"]
+        let grip = app.buttons["parameter.Appearance.inlineFillGripColor"]
+        XCTAssertTrue(inset.waitForExistence(timeout: 5))
+        XCTAssertEqual(inset.value as? String, "0 点")
+        self.tap(inset)
+        self.tap(app.buttons["2 点"])
+        XCTAssertEqual(inset.value as? String, "2 点")
+        self.tap(grip)
+        self.tap(app.buttons["橙色"])
+        XCTAssertEqual(grip.value as? String, "橙色")
+        self.attachScreen("slider-inline-fill-appearance")
+
+        self.tap(styles.buttons["内嵌式"])
+        XCTAssertFalse(app.buttons["parameter.section.动感样式"].exists)
+    }
+
+    @MainActor
     func testSliderGestureModeCanBeSwitchedAndReset() throws {
         let app = self.open("slider")
         let gestures = app.segmentedControls["demo.slider.gestureMode"]

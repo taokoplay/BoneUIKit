@@ -104,7 +104,9 @@ iOS 26 起，系统标签栏显示 SDK 附件时会暂存宿主原有的 `bottom
 
 使用 `slideGestureMode` 选择滑动手势。默认 `.tapToSeek` 在点按轨道时动画移到触点，横向拖动时直接跟随。开启系统「减弱动态效果」时直接定位。设为 `.relativeDrag` 后，按下轨道时保留当前值，拖动时按手指的水平位移调整数值。两种手势均支持刻度吸附和 RTL。
 
-`.slide` 模式可选择 `.inlineFill`。标题位于最小值侧，`showsValue` 决定最大值侧是否显示格式化数值或 `setText(_:)` 提供的文字。填充经过文字时局部反色，握把靠近文字时分成上下两点。`appearance.thumbWidth` 调整握把的命中宽度，`slideTitle` 也用作默认的 VoiceOver 标签。
+`.slide` 模式可选择 `.inlineFill`。标题位于最小值侧，`showsValue` 决定最大值侧是否显示格式化数值或 `setText(_:)` 提供的文字。填充经过文字时局部反色，握把靠近文字时分成上下两点。`appearance.thumbWidth` 调整握把的命中宽度，`slideTitle` 也用作默认的 VoiceOver 标签。`appearance.inlineFillGripColor` 单独指定握把颜色，`nil` 时与文字一起自动反色；`appearance.inlineFillProgressInset` 让已完成填充相对轨道四周内缩并同步减小圆角，默认 0，适合在白色背景上保留轨道轮廓。
+
+`bufferProgress` 的缓冲层沿用已完成填充的形状：动感样式与填充使用同一内缩和圆角，内嵌式与进度胶囊的圆弧一致。
 
 ```swift
 let slider = BoneSlider(mode: .slide)

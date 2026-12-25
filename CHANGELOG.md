@@ -1,5 +1,11 @@
 # 变更记录
 
+## 未发布
+
+### Slider
+- `BoneSlider.Appearance` 新增 `inlineFillGripColor` 与 `inlineFillProgressInset`：动感样式可单独指定握把颜色，并让已完成填充相对轨道四周内缩、圆角同步收缩；默认行为保持不变。
+- 缓冲进度层沿用已完成填充的圆角：动感样式与填充同样内缩，内嵌式跟随进度胶囊的圆弧。
+
 ## v0.3.0 · 2026-12-21
 
 ### 导航按钮
