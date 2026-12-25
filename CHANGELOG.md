@@ -1,6 +1,6 @@
 # 变更记录
 
-## 未发布
+## v0.4.0 · 2026-12-25
 
 ### Slider
 - `BoneSlider.Appearance` 新增 `inlineFillGripColor` 与 `inlineFillProgressInset`：动感样式可单独指定握把颜色，并让已完成填充相对轨道四周内缩、圆角同步收缩；默认行为保持不变。
